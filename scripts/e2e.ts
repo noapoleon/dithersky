@@ -393,8 +393,8 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
     });
     await check('the sign hides the panels, and the player remembers what was asked', async () => {
       const hidden = () => page.$eval('#player', (e) => (e as HTMLElement).hidden), kept = (k: string) => page.evaluate((q) => localStorage.getItem(q), k);
-      assert.ok(!(await hidden()), 'out from the start'); await click('#player .kinds button:nth-child(5)'); await wait(400); await shot('player');
-      assert.equal(await kept('music-style'), 'arcade'); assert.notEqual(await kept('music'), 'off');
+      assert.ok(!(await hidden()), 'out from the start'); assert.equal(await page.$eval('#player .kinds [aria-pressed=true]', (e) => e.textContent), 'Arcade'); await click('#player .kinds button:nth-child(4)'); await wait(400); await shot('player');
+      assert.equal(await kept('music-style'), 'beats'); assert.notEqual(await kept('music'), 'off');
       await click('#music'); assert.ok(await hidden()); assert.equal(await kept('music'), 'off');
       await click('#hide'); await settled(); assert.ok(await page.$eval('#sign', (e) => (e as HTMLElement).inert));
       await page.keyboard.press('p'); await settled(); assert.ok(!(await page.$eval('#sign', (e) => (e as HTMLElement).inert)));

@@ -5,7 +5,7 @@ import { MIX, STYLES, Score, type Style } from './score.ts';
 
 const FIRST = ['Slow', 'Far', 'Quiet', 'Cold', 'Low', 'Silver', 'Long', 'Last', 'Deep', 'Pale'], SECOND = ['orbit', 'signal', 'tide', 'light', 'drift', 'harbour', 'winter', 'horizon', 'engine', 'garden'];
 let ctx: AudioContext | null = null, master: GainNode, room: ConvolverNode, meter: AnalyserNode;
-let timer = 0, playing = false, wanted = true, volume = 0.4, seed = 1, style: Style = 'calm', score: Score, bus: GainNode | null = null;
+let timer = 0, playing = false, wanted = true, volume = 0.4, seed = 1, style: Style = 'arcade', score: Score, bus: GainNode | null = null;
 try {
   const v = Number(localStorage.getItem('music-volume') ?? NaN), k = localStorage.getItem('music-style');
   if (v >= 0 && v <= 1) volume = v;
