@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'vite';
 import puppeteer, { type Page } from 'puppeteer-core';
+import { parseRecipe } from '../src/recipe.ts';
 
 const shots = process.env.SHOTS ?? mkdtempSync('/tmp/dithersky-');
 const executablePath = process.env.BROWSER_PATH ?? '/usr/bin/firefox', filter = process.argv[2] ?? '';
@@ -128,6 +129,7 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
       await page.mouse.move(b.x, b.y); await page.mouse.down(); assert.notEqual(await at(), was, 'it gives a little'); await shot('stuck'); await page.mouse.up(); assert.equal(await at(), was); assert.equal(await page.evaluate(() => (window as any).sounds as number) - n, 1);
     });
     await check('keys and sliders click, and mute is remembered', async () => {
+      await page.evaluate(() => localStorage.setItem('music', 'off')); await page.reload(); await settled(); // the drums would be counted too
       const heard = async (f: () => Promise<unknown>) => { const n = await page.evaluate(() => (window as any).sounds as number); await f(); return await page.evaluate(() => (window as any).sounds as number) - n; };
       await thing('body'); await thing('style');
       assert.equal(await heard(() => click('.pages button:nth-child(2)')), 2, 'down and up'); await settled(); await click('.pages button:nth-child(1)'); await settled();
@@ -227,7 +229,7 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
       for (const c of copied) {
         await click('#scales [data-scale=galaxy]');
         await tool('share', 2); await type('#import', c); await click('#import-load'); await page.waitForFunction(() => /^Loaded/.test(document.getElementById('toast')!.textContent!) && !document.getElementById('toast')!.hidden);
-        assert.equal((await yaml()).trim(), text.trim());
+        assert.deepEqual(parseRecipe(await yaml()).recipe, parseRecipe(text).recipe);
       }
       await tool('share', 2); await type('#import', 'not a recipe'); await click('#import-load');
       await page.waitForFunction(() => /must be a list/.test(document.querySelector('[role=alert]')!.textContent!));
@@ -348,6 +350,17 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
     await check('the camera key on the sign opens photo mode', async () => {
       await click('#camera'); await settled(); assert.ok(!await page.$eval('#photo', (e) => (e as HTMLElement).inert)); await click('#photo-done'); await settled();
     });
+    await check('a copied link opens the same picture, and a link from a later version says so', async () => {
+      const text = () => page.evaluate(() => JSON.parse(JSON.stringify(localStorage)) as Record<string, string>).then((o) => Object.values(o).find((v) => v.includes('seed:')) ?? '');
+      const copied = async (id: string) => { await click(id); await page.waitForFunction(() => (window as any).copied); return page.evaluate(() => { const c = (window as any).copied as string; (window as any).copied = ''; return c; }); };
+      await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (t: string) => { (window as any).copied = t; return Promise.resolve(); } } }));
+      const go = async (hash: string) => { await page.evaluate((x) => { location.hash = x; }, hash); await wait(700); await settled(); };
+      await go('2-quasar'); const was = await text(); assert.match(was, /name: Quasar/);
+      await click('#open-share'); await wait(500); assert.match(await copied('#copy-link'), /#2-quasar$/); assert.match(await copied('#copy-yaml'), /^version: 2\n/);
+      await go('2-nl-42b'); assert.match(await text(), /name: NL-42b/); await go('2-quasar'); assert.equal(await text(), was);
+      await go('3-quasar'); assert.match(await page.$eval('#toast', (e) => (e as HTMLElement).hidden ? '' : e.textContent!), /newer version/); assert.equal(await text(), was, 'the picture stays'); await shot('newer');
+      await go('2-nl-42b'); await page.keyboard.press('Escape'); await settled();
+    });
     await check('ID card draws and saves', async () => {
       await click('#open-card'); await page.waitForSelector('.card .pic'); await shot('card');
       const look = () => page.$eval('.card .pic', (c) => (c as HTMLCanvasElement).toDataURL()), was = await look(); await wait(600); assert.notEqual(await look(), was, 'the drawing turns');
@@ -395,6 +408,8 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
       const hidden = () => page.$eval('#player', (e) => (e as HTMLElement).hidden), kept = (k: string) => page.evaluate((q) => localStorage.getItem(q), k);
       assert.ok(!(await hidden()), 'out from the start'); assert.equal(await page.$eval('#player .kinds [aria-pressed=true]', (e) => e.textContent), 'Arcade'); await click('#player .kinds button:nth-child(4)'); await wait(400); await shot('player');
       assert.equal(await kept('music-style'), 'beats'); assert.notEqual(await kept('music'), 'off');
+      const scene = () => page.$eval('#info input', (e) => (e as HTMLInputElement).value), song = () => page.$eval('#player .amber', (e) => e.textContent), was = [await scene(), await song()];
+      await click('#music-next'); await wait(400); assert.equal(await scene(), was[0], 'the picture stays'); assert.notEqual(await song(), was[1], 'another song');
       await click('#music'); assert.ok(await hidden()); assert.equal(await kept('music'), 'off');
       await click('#hide'); await settled(); assert.ok(await page.$eval('#sign', (e) => (e as HTMLElement).inert));
       await page.keyboard.press('p'); await settled(); assert.ok(!(await page.$eval('#sign', (e) => (e as HTMLElement).inert)));

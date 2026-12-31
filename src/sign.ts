@@ -1,7 +1,7 @@
 // The small sign that comes out of the hull on rods, at the top left: GitHub, photo mode, hiding the panels and music. The music player is bolted under it.
 import { choice, group, h, key } from './dom.ts';
 import { icon, skin } from './metal.ts';
-import { levels, musicOn, musicStyle, musicVolume, musicWanted, playMusic, setMusicStyle, setMusicVolume, tuneName, wantMusic } from './music.ts';
+import { levels, musicOn, musicSeed, musicStyle, musicVolume, musicWanted, nextSong, playMusic, setMusicStyle, setMusicVolume, tuneName, wantMusic } from './music.ts';
 import { STYLES } from './score.ts';
 import { track } from './controls-ui.ts';
 
@@ -18,19 +18,18 @@ export class Sign {
   private bars = h('canvas', { width: 40, height: 10, 'aria-hidden': 'true' });
   private play: HTMLButtonElement;
   private toggle: HTMLButtonElement;
-  private seed: () => number;
   private last = 0;
 
-  constructor(root: HTMLElement, o: { camera(): void; picture(): void; newSeed(): void; seed(): number }) {
-    this.el = root; this.seed = o.seed;
-    this.toggle = big('note', 'Music, made from the seed', 'music', () => { const on = this.unit.hidden === true; this.show(on); this.choose(on); }, false);
+  constructor(root: HTMLElement, o: { camera(): void; picture(): void }) {
+    this.el = root;
+    this.toggle = big('note', 'Music, written by the app', 'music', () => { const on = this.unit.hidden === true; this.show(on); this.choose(on); }, false);
     this.play = key('', () => this.choose(!musicOn()), { skin: 'flat', icon: 'play', id: 'music-play', tip: 'Play or pause the music' });
     const volume = h('input', { type: 'range', class: 'rail', min: 0, max: 1, step: 0.01, value: musicVolume(), 'aria-label': 'Music volume', 'data-tip': 'Music volume', input: () => { setMusicVolume(volume.valueAsNumber); show(); } }), show = track(volume);
     const styles = choice('Kind of music', STYLES, (k) => { setMusicStyle(k); styles.show(k); if (!musicOn()) this.choose(true); });
     styles.el.classList.remove('joined'); styles.el.classList.add('kinds'); styles.show(musicStyle());
     this.unit = h('div', { id: 'player', hidden: true }, rods(), skin(h('div', { class: 'plate' },
       h('div', { class: 'row' }, skin(h('div', { class: 'tune' }, this.name, this.bars), 'screen')),
-      h('div', { class: 'row' }, group('set', this.play, key('', () => o.newSeed(), { skin: 'flat', icon: 'next', id: 'music-next', tip: 'New seed: another place, and its music' })), volume), styles.el), 'sign'));
+      h('div', { class: 'row' }, group('set', this.play, key('', () => { nextSong(); this.refresh(); }, { skin: 'flat', icon: 'next', id: 'music-next', tip: 'Another song. The picture stays as it is' })), volume), styles.el), 'sign'));
     root.append(rods(), skin(h('div', { class: 'plate' }, group('set', big('github', 'Dithersky on GitHub: the code, and a star if you like it', 'github', () => window.open(REPO, '_blank', 'noopener')),
       big('camera', 'Photo mode: frame the picture and save it', 'camera', o.camera), big('eye', 'Hide every panel. Click the picture to bring them back', 'hide', o.picture), this.toggle)), 'sign'), this.unit);
     this.refresh();
@@ -52,7 +51,7 @@ export class Sign {
     this.play.firstElementChild!.replaceWith(icon(on ? 'pause' : 'play'));
     if (on) requestAnimationFrame((t) => this.meter(t)); else this.draw();
   }
-  refresh(): void { const n = tuneName(this.seed()); if (this.name.textContent !== n) this.name.textContent = n; }
+  refresh(): void { const n = tuneName(musicSeed()); if (this.name.textContent !== n) this.name.textContent = n; }
   /** Lifts the sign out of the picture, or lets it down again. */
   away(on: boolean): void { this.el.classList.toggle('away', on); this.el.inert = on; }
 

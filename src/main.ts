@@ -1,10 +1,11 @@
 import { DIAL, FUNCTIONS, SCHEMA, type Recipe, type Scale, type Value } from './schema.ts';
-import { decodeShare, docText, encodeShare, loopsToClose, parseRecipe, readImport, setInDoc, type Parsed } from './recipe.ts';
+import { docText, loopsToClose, parseRecipe, setInDoc, type Parsed } from './recipe.ts';
+import { encodeLink, readImport, readLink, readYAML, stamp } from './link.ts';
 import { CompileError, Renderer, type ShaderError } from './renderer.ts';
 import { attachControls, targetsFor } from './controls.ts';
 import { download, encodeGIF, exportPNG, slug } from './export.ts';
 import { Panel, TOOLS } from './ui.ts';
-import { PRESETS } from './presets.ts';
+import { BASES, PRESETS } from './presets.ts';
 import { heldView, screenView, uvOnScreen, type View } from './view.ts';
 import { Cabin, fitRows } from './cabin.ts';
 import { facts } from './facts.ts';
@@ -217,26 +218,30 @@ function load(next: string): void {
 /** Changes the recipe through its YAML, as one undo step. */
 function edit(change: () => void): void { change(); setText(docText(state.doc), true); commit(); }
 
+/** YAML from outside, which may come from another version. */
+function loadFile(yaml: string): void { try { load(readYAML(yaml)); } catch (e) { toast(`Could not read this recipe. ${(e as Error).message}`, true); } }
 function openFile(): void {
   const input = h('input', { type: 'file', accept: '.yaml,.yml,.json', change: async () => {
     const f = input.files?.[0];
-    if (f) load(await f.text());
+    if (f) loadFile(await f.text());
   } });
   input.click();
 }
-const saveFile = (): void => download(new Blob([text], { type: 'text/yaml' }), `${slug(state.recipe.name)}.yaml`);
+const saveFile = (): void => download(new Blob([stamp(text)], { type: 'text/yaml' }), `${slug(state.recipe.name)}.yaml`);
 
 // ------------------------------------------------------------------ copying
 async function copy(kind: 'link' | 'yaml' | 'string'): Promise<void> {
-  const packed = kind === 'yaml' ? '' : await encodeShare(text), url = `${location.origin}${location.pathname}#r=${packed}`;
+  let packed = '';
+  try { if (kind !== 'yaml') packed = await encodeLink(text, BASES); } catch { toast('Fix the recipe first, then copy it.', true); return; }
+  const url = `${location.origin}${location.pathname}#${packed}`;
   const done = { link: 'Link copied. It holds the whole recipe.', yaml: 'YAML copied.', string: 'String copied. Paste it in Share, Import.' }[kind];
-  try { await navigator.clipboard.writeText(kind === 'yaml' ? text : kind === 'string' ? packed : url); toast(done); } catch {
+  try { await navigator.clipboard.writeText(kind === 'yaml' ? stamp(text) : kind === 'string' ? packed : url); toast(done); } catch {
     if (kind === 'link') { replaceURL(url); toast('Copy the link from the address bar.'); } else toast('The browser blocked copying. Use Save file instead.', true);
   }
 }
 const replaceURL = (url: string): void => window.history.replaceState(null, '', url);
 async function importText(input: string): Promise<string | null> {
-  try { const next = await readImport(input); parseRecipe(next); load(next); if (!problems.length) toast(`Loaded ${state.recipe.name}`); return null; } catch (e) { return (e as Error).message; }
+  try { const next = await readImport(input, BASES); parseRecipe(next); load(next); if (!problems.length) toast(`Loaded ${state.recipe.name}`); return null; } catch (e) { return (e as Error).message; }
 }
 
 // ------------------------------------------------------------------- panels
@@ -411,7 +416,7 @@ function signs(away: boolean): void {
 cabin.shoulder = () => innerHeight - $('deck').offsetHeight + (wide.matches ? 113 : narrow.matches ? 8 : 29);
 
 // --------------------------------------------------------------------- deck
-const sign = new Sign($('sign'), { camera: () => camera(true), picture: () => picture(true), newSeed: () => { set(['seed'], newSeed()); commit(); }, seed: () => state.recipe.seed });
+const sign = new Sign($('sign'), { camera: () => camera(true), picture: () => picture(true) });
 const kindEl = h('p', { id: 'kind' }), rowsEl = h('div', { id: 'rows' }), title = h('p', { id: 'name' }), statusEl = h('p', { id: 'status' }), scaleName = h('span', { class: 't' });
 let tip = '', busyWith: string | null = null; // a move in progress, from the controls
 /** The facts take turns on the screen. */
@@ -422,7 +427,7 @@ function display(): void {
   const name = busyWith ? 'Enter keeps, Esc cancels' : state.recipe.name;
   title.replaceChildren(h('b', { class: `t amber${name.length < 11 && !busyWith ? ' display' : ''}` }, name));
   title.classList.toggle('long', name.length >= 11 || !!busyWith);
-  sign.refresh(); tune(state.recipe.seed);
+  tune(state.recipe.seed); sign.refresh();
   scaleName.textContent = LABELS[state.recipe.scale];
   const say = busyWith ?? tip, f = facts(state.recipe), few = name.length < 11 && !busyWith ? 3 : 4, pages = Math.ceil(f.rows.length / few), from = (factPage % pages) * few;
   kindEl.textContent = f.kind;
@@ -589,7 +594,7 @@ attachControls(viewport, {
 });
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('dragstart', (e) => { if (!(e.target as Element).closest?.('input, textarea')) e.preventDefault(); });
-addEventListener('drop', async (e) => { e.preventDefault(); const f = e.dataTransfer?.files[0]; if (f) load(await f.text()); });
+addEventListener('drop', async (e) => { e.preventDefault(); const f = e.dataTransfer?.files[0]; if (f) loadFile(await f.text()); });
 
 async function fromHash(): Promise<string | null> {
   const day = /^#day=(.+)$/.exec(location.hash)?.[1];
@@ -599,10 +604,12 @@ async function fromHash(): Promise<string | null> {
     toast('That planet of the day is still to come.', true);
     return null;
   }
-  const m = /^#r=(.+)$/.exec(location.hash);
-  if (!m) return null;
-  replaceURL(location.pathname + location.search);
-  try { return await decodeShare(m[1]!); } catch { toast('This link is damaged, so the recipe could not be opened.', true); return null; }
+  const hash = location.hash.slice(1);
+  try {
+    const found = await readLink(hash, BASES);
+    if (found !== null) replaceURL(location.pathname + location.search);
+    return found;
+  } catch (e) { replaceURL(location.pathname + location.search); toast((e as Error).message, true); return null; }
 }
 addEventListener('hashchange', async () => { const s = await fromHash(); if (s) load(s); });
 

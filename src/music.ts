@@ -72,8 +72,12 @@ export function playMusic(on: boolean): void {
   if (on) begin();
   else { clearTimeout(timer); bus?.gain.setTargetAtTime(0, ctx!.currentTime, 0.25); const was = bus; bus = null; setTimeout(() => { was?.disconnect(); if (!playing) void ctx?.suspend(); }, 1500); }
 }
-/** Follows the seed of the picture. A new seed fades into its own piece. */
-export function tune(s: number): void { if (s === seed) return; seed = s; if (playing) begin(); }
+export const musicSeed = (): number => seed;
+let chosen = false;
+/** Another piece. The picture has nothing to do with it, and from here on the music no longer follows the picture. */
+export function nextSong(): void { chosen = true; const was = tuneName(seed); do seed = Math.floor(Math.random() * 1_000_000); while (tuneName(seed) === was); if (playing) begin(); }
+/** Follows the seed of the picture, until someone picks a song. A new seed fades into its own piece. */
+export function tune(s: number): void { if (chosen || s === seed) return; seed = s; if (playing) begin(); }
 export function setMusicVolume(v: number): void {
   volume = v;
   if (ctx) master.gain.setTargetAtTime(v * 0.5, ctx.currentTime, 0.05);

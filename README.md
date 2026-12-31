@@ -111,14 +111,17 @@ functions:
   height: fbm(p*2, 6)
 ```
 
-**Share → Copy link** packs the whole recipe into the URL. To add a preset, drop a YAML file in `src/presets` and run `npm run thumbs`. It appears under the key for its scale. The ones under Best are listed in `FEATURED` in `src/presets.ts`.
+**Share → Copy link** packs the whole recipe into the URL, with no server behind it. `#2-quasar` is a preset, `#2-quasar=…` a preset with changes, and `#2=…` anything else. The number is the version of the format, so later versions can still open old links, or say why they cannot. YAML copied or saved from the app has the same number.
+
+To add a preset, drop a YAML file in `src/presets`, then run `npm run thumbs` and `npm run links`. Links refer to presets by name, so read the top of `src/link.ts` before you change an existing one. It appears under the key for its scale. The ones under Best are listed in `FEATURED` in `src/presets.ts`.
 
 ## Code
 
 | File | Role |
 | --- | --- |
 | `src/schema.ts` | Every knob and function, declared once. UI, YAML and shader uniforms come from it |
-| `src/recipe.ts` | YAML parsing, validation, share links |
+| `src/recipe.ts` | YAML parsing and validation |
+| `src/link.ts`, `src/link-table.ts` | Share links, and the numbers they use for each setting |
 | `src/shaders/common.glsl` | Noise library |
 | `src/shaders/bake.glsl` | Runs the slow noise once and stores it in textures |
 | `src/shaders/scene.glsl` | One generator per scale, reading those textures |

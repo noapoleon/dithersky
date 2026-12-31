@@ -1,4 +1,5 @@
 import { parse } from 'yaml';
+import type { Base } from './link.ts';
 import type { Scale } from './schema.ts';
 
 export interface Preset { id: string; name: string; about: string; scale: string; text: string }
@@ -18,5 +19,9 @@ export const PRESETS: Preset[] = Object.keys(files).sort().map((path) => {
   const meta = parse(text) as { name: string; about?: string; scale: string };
   return { id: path.replace(/^.*\/|\.yaml$/g, ''), name: meta.name, about: meta.about ?? '', scale: meta.scale, text };
 });
+
+/** What share links can build on: every preset, and the looks some had before. See link.ts before you change a preset. */
+const old = import.meta.glob<string>('./presets/old/*.yaml', { query: '?raw', import: 'default', eager: true });
+export const BASES: Base[] = [...PRESETS, ...Object.entries(old).map(([path, text]) => ({ id: path.replace(/^.*\/|\.yaml$/g, ''), text }))];
 
 export const presetsOf = (kind: Kind): Preset[] => (kind === 'best' ? FEATURED.map((id) => PRESETS.find((p) => p.id === id)!) : PRESETS.filter((p) => p.scale === kind));

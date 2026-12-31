@@ -3,6 +3,8 @@ import { FUNCTIONS, SCALES, SCHEMA, type Param, type Recipe, type Scale, type Va
 
 const HEX = /^#[0-9a-f]{6}$/i;
 export const MAX_PALETTE = 16;
+/** The version of recipes and links. link.ts says when to raise it. */
+export const VERSION = 2;
 
 function coerce(p: Param, raw: unknown): { value: Value; ok: boolean } {
   switch (p.kind) {
@@ -31,8 +33,9 @@ export function parseRecipe(text: string): Parsed {
   if (doc.errors.length) throw new Error(doc.errors[0]!.message);
   if (doc.contents !== null && !isMap(doc.contents)) throw new Error('A recipe must be a list of "key: value" settings.');
   const raw = (doc.toJS() ?? {}) as Record<string, unknown>;
+  if (typeof raw.version === 'number' && raw.version > VERSION) throw new Error(`It was made with a newer version of Dithersky (recipe version ${raw.version}, and this one reads up to ${VERSION}). Reload the page, then try again.`);
   const warnings: string[] = [];
-  const known = new Set(['name', 'about', 'seed', 'scale', 'functions', 'helpers', ...Object.keys(SCHEMA)]);
+  const known = new Set(['version', 'name', 'about', 'seed', 'scale', 'functions', 'helpers', ...Object.keys(SCHEMA)]);
   for (const k of Object.keys(raw)) if (!known.has(k)) warnings.push(`Unknown section "${k}" ignored`);
 
   const values: Recipe['values'] = {};
@@ -139,6 +142,10 @@ async function pipe(data: Uint8Array<ArrayBuffer>, stream: CompressionStream | D
   return new Uint8Array(await new Blob(parts).arrayBuffer());
 }
 
+export const deflate = (b: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> => pipe(b, new CompressionStream('deflate-raw'));
+export const inflate = (b: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> => pipe(b, new DecompressionStream('deflate-raw'), 200_000);
+
+/** Version 1 of the links: the YAML itself, squeezed. The app now makes the links in link.ts, but these must stay readable. */
 export const encodeShare = async (text: string): Promise<string> =>
   b64(await pipe(new TextEncoder().encode(text), new CompressionStream('deflate-raw')));
 
@@ -146,17 +153,4 @@ export async function decodeShare(s: string): Promise<string> {
   const bin = atob(s.replaceAll('-', '+').replaceAll('_', '/'));
   const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
   return new TextDecoder().decode(await pipe(bytes, new DecompressionStream('deflate-raw'), 200_000));
-}
-
-/** Accepts whatever someone was sent: a link, an encoded string or plain YAML. Returns YAML. */
-export async function readImport(input: string): Promise<string> {
-  const text = input.trim();
-  if (!text) throw new Error('Paste a recipe first.');
-  const packed = /#r=([\w-]+)/.exec(text)?.[1] ?? (/^[\w-]{16,}$/.test(text) ? text : null);
-  if (packed) {
-    try { return await decodeShare(packed); } catch { throw new Error('This link or string is damaged. Copy it again, all the way to the end.'); }
-  }
-  if (/^https?:\/\//.test(text)) throw new Error('This link does not hold a recipe.');
-  parseRecipe(text); // throws with the reason when it is not a recipe
-  return text;
 }

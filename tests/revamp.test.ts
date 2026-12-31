@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DIAL, SCALES, SCHEMA } from '../src/schema.ts';
-import { docText, encodeShare, loopsToClose, parseRecipe, readImport, setInDoc } from '../src/recipe.ts';
+import { readImport } from '../src/link.ts';
+import { docText, encodeShare, loopsToClose, parseRecipe, setInDoc } from '../src/recipe.ts';
 import { ASPECTS, cropTo, frameRect, frameView, heldView, screenView, withAspect, withSize, type Canvas } from '../src/view.ts';
 import { randomRecipe, randomize } from '../src/random.ts';
 import { COLOR_SETS, applyColors } from '../src/colors.ts';
@@ -82,12 +83,12 @@ test('colour sets are valid at every scale', () => {
   }
 });
 
-test('import takes a link, a string or YAML', async () => {
-  const text = 'name: Test\nseed: 7\n', packed = await encodeShare(text);
-  assert.equal(await readImport(` https://x.example/app/#r=${packed}\n`), text);
-  assert.equal(await readImport(packed), text);
-  assert.equal(await readImport(text), text.trim());
-  for (const bad of ['', 'hello', 'https://example.com/', `${packed.slice(0, 18)}`, '- a\n- b']) await assert.rejects(readImport(bad), Error, bad);
+test('import takes a version 1 link, a string or YAML', async () => {
+  const text = 'name: Test\nseed: 7\nstyle:\n  pixel: 4\n', packed = await encodeShare(text);
+  assert.equal(await readImport(` https://x.example/app/#r=${packed}\n`, []), text);
+  assert.equal(await readImport(packed, []), text);
+  assert.equal(await readImport(text, []), text.trim());
+  for (const bad of ['', 'hello', 'https://example.com/', `${packed.slice(0, 18)}`, '- a\n- b']) await assert.rejects(readImport(bad, []), Error, bad);
 });
 
 test('frame settings survive YAML', () => {
