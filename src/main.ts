@@ -632,3 +632,5 @@ cabin.set('deck', true, true); cabin.set('main', false, true); cabin.set('photo'
 place(); marks();
 if (!returning && !linked && !narrow.matches) open('presets');
 draw();
+// Everything moves from the start. The scripts add ?still, because they need the same picture every time
+if (!still.matches && !new URLSearchParams(location.search).has('still')) togglePlay();

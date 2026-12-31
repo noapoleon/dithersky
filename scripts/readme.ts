@@ -23,7 +23,7 @@ try {
     setInDoc(doc, ['style', 'pixel'], Math.max(1, Math.round((recipe.values.style!.pixel as number) * scale)));
     for (const [k, v] of Object.entries(animation)) setInDoc(doc, ['animation', k], v);
     const page = await browser.newPage();
-    await page.goto(`${server.resolvedUrls!.local[0]}#r=${await encodeShare(docText(doc))}`);
+    await page.goto(`${server.resolvedUrls!.local[0]}?still#r=${await encodeShare(docText(doc))}`);
     await page.waitForSelector('#canvas[data-ready]');
     const data = await page.evaluate(async () => {
       const file = new Promise<Blob>((ok) => { URL.createObjectURL = (b) => { ok(b as Blob); return 'blob:x'; }; });

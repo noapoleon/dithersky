@@ -11,7 +11,7 @@ await server.listen();
 const browser = await puppeteer.launch({ browser: executablePath.includes('firefox') ? 'firefox' : 'chrome', executablePath, headless: true, defaultViewport: { width: 1200, height: 630 } });
 try {
   const page = await browser.newPage();
-  await page.goto(`${server.resolvedUrls!.local[0]}#r=${await encodeShare(text)}`);
+  await page.goto(`${server.resolvedUrls!.local[0]}?still#r=${await encodeShare(text)}`);
   await page.waitForSelector('#canvas[data-ready]');
   await page.evaluate(() => document.getElementById('hide')!.click());
   await new Promise((ok) => setTimeout(ok, 1500));

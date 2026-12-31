@@ -17,7 +17,7 @@ try {
   page.on('pageerror', (e) => console.error(e));
   for (const f of readdirSync('src/presets').filter((f) => f.endsWith('.yaml')).sort().filter((x) => x.includes(filter))) {
     await page.goto('about:blank');
-    await page.goto(`${url}#r=${await encodeShare(readFileSync(`src/presets/${f}`, 'utf8'))}`);
+    await page.goto(`${url}?still#r=${await encodeShare(readFileSync(`src/presets/${f}`, 'utf8'))}`);
     await page.waitForSelector('#canvas[data-ready]', { timeout: 15_000 });
     const png = await page.evaluate(async (n) => {
       // Save the picture through the interface, and catch the file
