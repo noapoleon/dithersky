@@ -1,0 +1,20 @@
+name: NL-42b, low orbit
+about: The same planet and seed, seen from just above the ground
+seed: 42
+scale: ground
+style: { mode: ramp, pixel: 6, palette: ["#0A0A0D", "#6E1027", "#E0284F", "#F4C9D2", "#ECE8E1"] }
+ground: { altitude: 0.2, relief: 0.16, look: 2, lat: 35, lon: -30, wide: 0.6 }
+light: { azimuth: 38, elevation: 20, intensity: 1.5, ambient: 0.02 }
+body:
+  seaLevel: 0.5
+  iceCaps: 0.1
+  ocean: "#16060B"
+  low: "#8A1431"
+  mid: "#E0284F"
+  high: "#F0607C"
+clouds: { cover: 0.25, softness: 0.05 }
+atmosphere: { density: 0.3, color: "#E0284F" }
+moon: { size: 0.12, distance: 2.4, angle: 14, inclination: -6 }
+nebula: { density: 0.42, coverage: 0.45, outer: "#4A0C1E", mid: "#D42A50", core: "#FFDCE2" }
+stars: { density: 0.45, glints: 0.5, tint: 0 }
+animation: { spin: 0 }

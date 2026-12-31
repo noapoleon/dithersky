@@ -1,0 +1,12 @@
+name: Red dwarf
+about: A small, angry star
+seed: 9
+scale: orbit
+style: { mode: ramp, pixel: 5, palette: ["#090509", "#3D0A12", "#A31E16", "#F0592A", "#FFC163", "#FFF6DC"] }
+camera: { distance: 4.4 }
+body: { type: star, seaLevel: 0.46, low: "#8E1A12", mid: "#F0592A", high: "#FFD07A" }
+atmosphere: { density: 0.7 }
+nebula: { density: 0 }
+stars: { tint: 0 }
+functions:
+  height: fbm(warp(p*3, 0.5), 5)

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dithersky</title>
+<meta name="description" content="Make planets, nebulae, stars and galaxies from maths and shaders, in pixel art or smooth colour.">
+<link rel="icon" href="./thumbs/01-nl-42b.png">
+<link rel="preload" href="./fonts/jersey10.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="./fonts/dock7.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<h1 class="sr">Dithersky</h1>
+<div id="viewport" tabindex="0" role="application" aria-label="View of the scene. Press question mark for shortcuts.">
+  <canvas id="canvas"></canvas>
+  <div id="frame" tabindex="0" role="group" aria-label="Picture frame. Arrow keys move it, Shift and arrow keys resize it." hidden><div id="guides"></div></div>
+</div>
+<canvas id="rails" aria-hidden="true"></canvas>
+<section id="main" class="panel" aria-label="Settings"></section>
+<section id="deck" class="panel" aria-label="Console"></section>
+<section id="photo" class="panel" aria-label="Camera mode"></section>
+<p id="toast" role="status" hidden></p>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

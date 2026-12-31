@@ -1,0 +1,25 @@
+name: NL-42b
+about: The red pixel planet that started it all
+seed: 42
+scale: orbit
+style:
+  mode: ramp
+  pixel: 6
+  # Dark to light: brightness picks the colour, dithering blends neighbours
+  palette: ["#0A0A0D", "#6E1027", "#E0284F", "#ECE8E1"]
+  dither: bayer4
+camera: { distance: 3.25 }
+light: { azimuth: 48, elevation: 28, intensity: 1.3, ambient: 0.01 }
+body:
+  tilt: 18
+  seaLevel: 0.5
+  iceCaps: 0.1
+  ocean: "#16060B"
+  low: "#8A1431"
+  mid: "#E0284F"
+  high: "#F0607C"
+clouds: { cover: 0.42, softness: 0.05 }
+atmosphere: { density: 0.55, color: "#E0284F" }
+moon: { size: 0.09, distance: 2, angle: 125, inclination: 28 }
+nebula: { density: 0.5, coverage: 0.55, outer: "#4A0C1E", mid: "#D42A50", core: "#FFDCE2" }
+stars: { density: 0.45, glints: 0.5, galaxies: 0.2, tint: 0 }

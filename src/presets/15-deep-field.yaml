@@ -1,0 +1,6 @@
+name: Deep field
+about: A galaxy cluster heavy enough to bend the light behind it
+seed: 51
+scale: cluster
+style: { mode: smooth, pixel: 1 }
+cluster: { density: 0.75, lens: 0.42, giant: 0.55, web: 0.2, haze: 0 }

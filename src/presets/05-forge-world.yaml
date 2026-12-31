@@ -1,0 +1,14 @@
+name: Forge world
+about: Black crust split by glowing cracks
+seed: 31
+scale: orbit
+style: { mode: ramp, pixel: 5, palette: ["#08070B", "#2A1018", "#7A1D12", "#E2521B", "#FFB13B", "#FFF1C2"] }
+light: { azimuth: -55, elevation: 20, intensity: 0.8 }
+body: { seaLevel: 0, iceCaps: 0, relief: 0.4, low: "#2B2225", mid: "#3B2F30", high: "#584A48" }
+clouds: { cover: 0 }
+atmosphere: { density: 0.6, color: "#FF6A2A" }
+nebula: { density: 0.35, coverage: 0.4, outer: "#1A0A10", mid: "#5A1E18", core: "#E2521B" }
+functions:
+  height: smoothstep(0.02, 0.35, cracks(warp(p*2.6, 0.3))) * (0.4 + 0.6*fbm(p*5, 4))
+  # Colours above 1 glow, even on the night side
+  surface: base + vec3(9, 2.6, 0.4) * pow(1 - h, 14) * (0.6 + fbm(p*4))

@@ -1,0 +1,10 @@
+name: Ember veil
+about: Thin filaments, dithered down to five colours
+seed: 64
+scale: nebula
+style: { mode: ramp, pixel: 5, palette: ["#07090F", "#10333F", "#1F7F7A", "#F0A15A", "#FFF0D0"], dither: bayer8 }
+camera: { distance: 3.6 }
+nebula: { density: 1.1, coverage: 0.5, scale: 1.7, warp: 0.5, dust: 0.2, outer: "#0F3F4C", mid: "#2FA79C", core: "#FFD9A0" }
+stars: { tint: 0 }
+functions:
+  nebula: 0.2 + 0.75*ridged(warp(p, nebula_warp), 5)

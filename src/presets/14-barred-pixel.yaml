@@ -1,0 +1,9 @@
+name: Barred spiral
+about: Four arms and a bar, in chunky pixels
+seed: 88
+scale: galaxy
+style: { mode: ramp, pixel: 6, palette: ["#08080F", "#1F1B47", "#5A3FA0", "#D977B0", "#FFE3C4"] }
+camera: { distance: 2.7, pitch: 38, roll: 24 }
+galaxy: { arms: 4, twist: -2.4, bar: 0.9, sharpness: 1.6, core: "#FFE3C4", arm: "#8C74F0", knot: "#FF8CC0" }
+nebula: { density: 0 }
+stars: { density: 0.35, tint: 0 }

@@ -1,0 +1,8 @@
+name: Rose cloud
+about: A glowing nebula in smooth, full colour
+seed: 18
+scale: nebula
+style: { mode: smooth, pixel: 1, exposure: 1.1 }
+camera: { distance: 3.4 }
+nebula: { density: 1, coverage: 0.55, scale: 2, warp: 0.8, dust: 0.45, outer: "#1C2A5E", mid: "#D8386B", core: "#FFE9D0" }
+stars: { density: 0.7, tint: 0.7 }

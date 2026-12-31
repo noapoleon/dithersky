@@ -1,0 +1,24 @@
+name: Ringed giant
+about: Banded clouds and wide rings
+seed: 12
+scale: orbit
+style: { mode: posterize, pixel: 4, levels: 7, dither: bayer4 }
+camera: { distance: 5.2, pitch: 14 }
+light: { azimuth: 55, elevation: 22, intensity: 1.25 }
+body:
+  type: gas
+  tilt: 20
+  bands: 7
+  storms: 0.35
+  iceCaps: 0.06
+  ocean: "#8C5A3C"
+  low: "#C08A55"
+  mid: "#E6C08A"
+  high: "#F6E3BE"
+clouds: { cover: 0 }
+atmosphere: { density: 0.25, color: "#FFD9A0" }
+rings: { opacity: 0.95, inner: 1.3, outer: 2.3, detail: 16, color: "#E2CBA0" }
+nebula: { density: 0.25, coverage: 0.4, outer: "#0E1A33", mid: "#2C4A7A", core: "#9FC3E8" }
+functions:
+  # A gas giant only uses the height to stir its bands
+  height: fbm(p*vec3(2, 6, 2), 4)

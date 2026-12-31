@@ -1,0 +1,6 @@
+name: Violet strings
+about: The cosmic web in five colours
+seed: 19
+scale: cluster
+style: { mode: ramp, pixel: 5, palette: ["#08060F", "#2C1650", "#7A2F9E", "#E0609A", "#FFE6C9"], dither: bayer4 }
+cluster: { web: 1.1, haze: 0.8, scale: 1.3, warm: "#FFD0A0", cool: "#A070FF" }

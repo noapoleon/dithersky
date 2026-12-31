@@ -1,0 +1,8 @@
+name: Grand spiral
+about: Two blue arms around a golden core
+seed: 3
+scale: galaxy
+style: { mode: smooth, pixel: 1 }
+camera: { distance: 2.9, pitch: 48, roll: -18 }
+nebula: { density: 0 }
+stars: { density: 0.35, galaxies: 0.15 }
