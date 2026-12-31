@@ -83,11 +83,12 @@ export const MAX_FRAMES = 900;
 /** How many loops until every rotation is back where it started, or null if that takes too long. */
 export function loopsToClose(r: Recipe): number | null {
   const an = r.values.animation!, planet = r.scale === 'orbit' || r.scale === 'ground';
-  if (an.motion === 'swing') return 1;
-  const turns = [an.spin as number];
-  if (planet && (r.values.clouds!.cover as number) > 0) turns.push(an.clouds as number);
-  if (planet && (r.values.moon!.size as number) > 0) turns.push(an.orbit as number);
-  if (planet && (r.values.satellites!.count as number) > 0) turns.push(an.satellites as number);
+  // Swinging hides the seam of everything but the camera
+  const swing = an.motion === 'swing', turns = swing ? [] : [an.spin as number];
+  if (an.camera !== 'still') turns.push(an.cameraSpeed as number);
+  if (!swing && planet && (r.values.clouds!.cover as number) > 0) turns.push(an.clouds as number);
+  if (!swing && planet && (r.values.moon!.size as number) > 0) turns.push(an.orbit as number);
+  if (!swing && planet && (r.values.satellites!.count as number) > 0) turns.push(an.satellites as number);
   for (let n = 1; n <= 20; n++) if (turns.every((x) => Math.abs(x * n - Math.round(x * n)) < 1e-6)) return n;
   return null;
 }

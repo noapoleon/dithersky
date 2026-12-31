@@ -6,6 +6,8 @@ import presentSrc from './shaders/present.glsl?raw';
 import { FUNCTIONS, SCALES, SCHEMA, type Recipe } from './schema.ts';
 import { MAX_PALETTE, toGLSLBody } from './recipe.ts';
 import { frameView, type View } from './view.ts';
+import { cameraMatrix, groundTurn, moved, skyCamera, skyTurn } from './motion.ts';
+export { cameraMatrix };
 
 const VERT = `#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`;
@@ -15,7 +17,7 @@ const MODES = ['smooth', 'posterize', 'ramp', 'nearest'];
 const DITHERS = ['none', 'checker', 'bayer4', 'bayer8', 'noise'];
 const FN_NAMES = Object.keys(FUNCTIONS);
 const TILE = 512;
-const FOCAL = { orbit: 2, system: 2, galaxy: 2, nebula: 1.6, cluster: 1.5, blackhole: 2 };
+const FOCAL = { orbit: 2, system: 2, galaxy: 2, nebula: 1.6, cluster: 1.5, blackhole: 2, comet: 2, pulsar: 2, remnant: 2, ringworld: 0.9, merger: 2, wormhole: 2 };
 const UNIFORM_NAMES = Object.entries(SCHEMA).flatMap(([sk, sec]) => Object.keys(sec.params).map((k) => `${sk}_${k}`));
 
 export interface ShaderError { fn: string | null; message: string }
@@ -35,12 +37,13 @@ export interface RenderOptions {
 }
 
 interface Program { handle: WebGLProgram; loc: Map<string, WebGLUniformLocation | null> }
-type BakeKind = 'planet' | 'volume' | 'disc' | 'sky' | 'skycube';
-const BAKES: BakeKind[] = ['planet', 'volume', 'disc', 'sky', 'skycube'];
+type BakeKind = 'planet' | 'volume' | 'disc' | 'sky' | 'skycube' | 'shell' | 'strip';
+const BAKES: BakeKind[] = ['planet', 'volume', 'disc', 'sky', 'skycube', 'shell', 'strip'];
+const isVolume = (k: BakeKind): boolean => k === 'volume' || k === 'shell';
 const isCube = (k: BakeKind): boolean => k === 'planet' || k === 'skycube';
 const isSky = (k: BakeKind): boolean => k === 'sky' || k === 'skycube';
 /** The user function(s) each bake runs. */
-const BAKE_FNS: Record<BakeKind, string[]> = { planet: ['height', 'clouds'], volume: ['nebula'], disc: ['galaxy'], sky: ['nebula'], skycube: ['nebula'] };
+const BAKE_FNS: Record<BakeKind, string[]> = { planet: ['height', 'clouds'], volume: ['nebula'], disc: ['galaxy'], sky: ['nebula'], skycube: ['nebula'], shell: ['shell'], strip: ['land'] };
 interface Baked { tex: WebGLTexture; w: number; h: number; key: string }
 interface Target { fbo: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number }
 
@@ -180,7 +183,7 @@ export class Renderer {
     const gl = this.gl, { fns, body } = reach(r, BAKE_FNS[kind]);
     const src = body + section(kind);
     const timed = /\bt\b/.test(body);
-    if (timed && kind !== 'sky') { w = Math.min(w, kind === 'volume' ? 64 : 256); h = w; } // redone every frame, so keep it small
+    if (timed && kind !== 'sky') { w = Math.min(w, isVolume(kind) ? 64 : 256); h = w; } // redone every frame, so keep it small
     const moving = timed || (isSky(kind) && (r.values.animation!.drift as number) > 0);
     const uses = UNIFORM_NAMES.filter((n) => src.includes(n)).map((n) => { const [a, b] = n.split('_') as [string, string]; return r.values[a]![b]; });
     const key = JSON.stringify([fns, r.helpers, r.seed, w, h, extra, uses, moving ? time : 0]);
@@ -189,25 +192,25 @@ export class Renderer {
 
     const p = this.program(`bake|${kind}|${JSON.stringify([r.functions, r.helpers])}`, () =>
       `${HEAD}${common}\n#define BAKE ${BAKES.indexOf(kind)}\nuniform vec2 uSize;\n${userCode(r)}${bakeSrc}`);
-    const target = isCube(kind) ? gl.TEXTURE_CUBE_MAP : kind === 'volume' ? gl.TEXTURE_3D : gl.TEXTURE_2D;
+    const target = isCube(kind) ? gl.TEXTURE_CUBE_MAP : isVolume(kind) ? gl.TEXTURE_3D : gl.TEXTURE_2D;
     const format = this.float ? gl.RGBA16F : gl.RGBA8;
     if (!b || b.w !== w || b.h !== h) {
       if (b) gl.deleteTexture(b.tex);
       b = { tex: gl.createTexture(), w, h, key: '' };
       this.baked.set(kind, b);
       gl.bindTexture(target, b.tex);
-      if (kind === 'volume') gl.texStorage3D(target, 1, format, w, w, w); else gl.texStorage2D(target, 1, format, w, h);
+      if (isVolume(kind)) gl.texStorage3D(target, 1, format, w, w, w); else gl.texStorage2D(target, 1, format, w, h);
       for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(target, f, gl.LINEAR);
-      for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(target, f, gl.CLAMP_TO_EDGE);
+      for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(target, f, kind === 'strip' && f === gl.TEXTURE_WRAP_S ? gl.REPEAT : gl.CLAMP_TO_EDGE);
     }
     this.setUniforms(p, r, time);
     gl.uniform2f(this.u(p, 'uSize'), w, h);
     for (const [k, v] of Object.entries(extra)) this.setAny(p, k, v);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.viewport(0, 0, w, h);
-    const layers = isCube(kind) ? 6 : kind === 'volume' ? w : 1;
+    const layers = isCube(kind) ? 6 : isVolume(kind) ? w : 1;
     for (let i = 0; i < layers; i++) {
-      if (kind === 'volume') gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, b.tex, 0, i);
+      if (isVolume(kind)) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, b.tex, 0, i);
       else gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, isCube(kind) ? gl.TEXTURE_CUBE_MAP_POSITIVE_X + i : target, b.tex, 0);
       gl.uniform1i(this.u(p, 'uFace'), i);
       gl.uniform1f(this.u(p, 'uSlice'), (i + 0.5) / layers);
@@ -242,27 +245,29 @@ export class Renderer {
       const size = grid > 1536 ? 256 : grid > 400 ? 192 : 128;
       this.bake('volume', r, time, size, size, { uVolC: out.uVolC, uVolH: half });
     }
-    if (s === 'galaxy') { const size = grid > 1536 ? 2048 : grid > 400 ? 1024 : 512; this.bake('disc', r, time, size, size); }
-    if (s === 'blackhole') {
+    if (s === 'ringworld') { const w = grid > 400 ? 4096 : 2048; this.bake('strip', r, time, w, Math.min(1024, Math.max(64, Math.round((w * n('ringworld', 'width')) / 2 / Math.PI)))); }
+    if (s === 'remnant') { const size = grid > 1536 ? 256 : grid > 400 ? 192 : 128; this.bake('shell', r, time, size, size); }
+    if (s === 'galaxy' || s === 'merger') { const size = grid > 1536 ? 2048 : grid > 400 ? 1024 : 512; this.bake('disc', r, time, size, size); }
+    if (s === 'blackhole' || s === 'wormhole') {
       if (n('nebula', 'density') > 0) { const size = grid > 400 ? 512 : 256; this.bake('skycube', r, time, size, size); }
     } else if (s !== 'nebula' && s !== 'cluster' && n('nebula', 'density') > 0) {
       // Soft enough to draw at a third of the size when pixels are small
       const div = grid > 400 ? 3 : 1;
       const uFocal = s === 'ground' ? 2.2 + (0.8 - 2.2) * n('ground', 'wide') : FOCAL[s];
       const uShift = s === 'ground' ? [0, 0] : [n('camera', 'x') * 0.15, n('camera', 'y') * 0.15];
-      this.bake('sky', r, time, Math.ceil(gw / div), Math.ceil(gh / div), { uCam: cameraMatrix(r), uFocal, uShift, ...place(view) });
+      this.bake('sky', r, time, Math.ceil(gw / div), Math.ceil(gh / div), { uCam: skyCamera(r, this.turn), uFocal, uShift, ...place(view) });
     }
     BAKES.forEach((kind, i) => {
       gl.activeTexture(gl.TEXTURE1 + i);
-      gl.bindTexture(isCube(kind) ? gl.TEXTURE_CUBE_MAP : kind === 'volume' ? gl.TEXTURE_3D : gl.TEXTURE_2D, this.baked.get(kind)?.tex ?? null);
+      gl.bindTexture(isCube(kind) ? gl.TEXTURE_CUBE_MAP : isVolume(kind) ? gl.TEXTURE_3D : gl.TEXTURE_2D, this.baked.get(kind)?.tex ?? null);
     });
     gl.activeTexture(gl.TEXTURE0);
     return out;
   }
 
   /** Draws the recipe: a view of it into the canvas, or the finished picture off screen. */
-  render(r: Recipe, { time: loops, aa = 1, view }: RenderOptions): void {
-    const gl = this.gl;
+  render(still: Recipe, { time: loops, aa = 1, view }: RenderOptions): void {
+    const gl = this.gl, r = moved(still, loops);
     if (gl.isContextLost()) return;
     // `t` repeats every loop. `turn` keeps counting, so part-rotations carry on instead of jumping back
     const time = loops - Math.floor(loops);
@@ -287,8 +292,10 @@ export class Renderer {
     this.setUniforms(scene, r, time);
     gl.uniform1i(this.u(scene, 'uAA'), aa);
     for (const [k, v] of Object.entries(extra)) this.setAny(scene, k, v);
-    ['uPlanet', 'uVolume', 'uDisc', 'uSky', 'uSkyCube'].forEach((k, i) => gl.uniform1i(this.u(scene, k), i + 1));
-    gl.uniformMatrix3fv(this.u(scene, 'uCam'), false, cameraMatrix(r));
+    ['uPlanet', 'uVolume', 'uDisc', 'uSky', 'uSkyCube', 'uShell', 'uStrip'].forEach((k, i) => gl.uniform1i(this.u(scene, k), i + 1));
+    gl.uniformMatrix3fv(this.u(scene, 'uCam'), false, skyCamera(r, this.turn));
+    if (r.scale === 'ground') this.setAny(scene, 'uSpin', groundTurn(r, this.turn).spin);
+    const sky = skyTurn(r, this.turn); if (sky) this.setAny(scene, 'uSkyTurn', sky);
     gl.enable(gl.SCISSOR_TEST);
     for (let y = 0; y < gh; y += TILE) for (let x = 0; x < gw; x += TILE) {
       gl.scissor(x, y, TILE, TILE);
@@ -361,27 +368,6 @@ const section = (kind: BakeKind): string => {
   const parts = bakeSrc.split(/^#(?:if|elif).*$/m); // the first part holds the shared sky code
   return (isSky(kind) ? parts[0]! : '') + parts[BAKES.indexOf(kind) + 1]!;
 };
-
-/** Columns: right, up, backward. */
-export function cameraMatrix(r: Recipe): number[] {
-  const ground = r.scale === 'ground', cam = r.values.camera!, g = r.values.ground!, rad = Math.PI / 180;
-  let yaw: number, pitch: number, roll = 0;
-  if (ground) {
-    // Aim at the horizon by default, whatever the altitude
-    const dip = Math.acos(1 / (1 + (g.altitude as number)));
-    yaw = -(g.heading as number) * rad;
-    pitch = dip - (g.look as number) * rad;
-  } else {
-    yaw = (cam.yaw as number) * rad;
-    pitch = (cam.pitch as number) * rad;
-    roll = (cam.roll as number) * rad;
-  }
-  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-  const back = [sy * cp, sp, cy * cp], right0 = [cy, 0, -sy], up0 = [-sy * sp, cp, -cy * sp];
-  const c = Math.cos(roll), s = Math.sin(roll);
-  const right = right0.map((v, i) => v * c + up0[i]! * s), up = up0.map((v, i) => v * c - right0[i]! * s);
-  return [...right, ...up, ...back];
-}
 
 function parseLog(log: string): ShaderError[] {
   const out: ShaderError[] = [];

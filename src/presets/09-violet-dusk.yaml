@@ -2,7 +2,7 @@ name: Violet dusk
 about: A ringed horizon under a violet nebula
 seed: 23
 scale: ground
-style: { mode: ramp, pixel: 5, palette: ["#0B0A14", "#2A1E4A", "#6B3A8C", "#C86BA8", "#FFB59E", "#FFF0DC"], dither: bayer4 }
+style: { mode: ramp, pixel: 3, palette: ["#0B0A14", "#2A1E4A", "#6B3A8C", "#C86BA8", "#FFB59E", "#FFF0DC"], dither: bayer4 }
 ground: { altitude: 0.1, relief: 0.2, detail: 0.6, look: 4, lat: 28, lon: -60, wide: 0.75 }
 light: { azimuth: 62, elevation: 16, intensity: 1.5, ambient: 0.04 }
 body: { seaLevel: 0.47, iceCaps: 0, ocean: "#1B1434", low: "#4E2F70", mid: "#8E4C94", high: "#F0A6B4" }
@@ -11,4 +11,4 @@ atmosphere: { density: 0.45, color: "#C86BA8" }
 rings: { opacity: 0.7, inner: 1.5, outer: 2.6, detail: 10, color: "#E8B9C8" }
 nebula: { density: 0.35, coverage: 0.5, outer: "#1E1440", mid: "#7A3FA0", core: "#FFC9D9" }
 stars: { tint: 0 }
-animation: { spin: 0 }
+animation: { spin: 0, duration: 16, camera: drift, cameraSpeed: 1, cameraReach: 0.6 }

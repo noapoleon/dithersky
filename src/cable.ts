@@ -2,7 +2,6 @@
 import { tone } from './metal.ts';
 
 interface Point { x: number; y: number; a: number; b: number }
-const INK = '#09090a';
 
 export class Cable {
   private p: Point[] = Array.from({ length: 10 }, () => ({ x: 0, y: 0, a: 0, b: 0 }));
@@ -18,7 +17,7 @@ export class Cable {
   /** Moves the ends. The cable pays out as they part, so it never hangs loose. */
   pin(x0: number, y0: number, x1: number, y1: number): void {
     const n = this.p.length - 1;
-    this.ends = [x0, y0, x1, y1]; this.seg = (Math.max(6, Math.hypot(x1 - x0, y1 - y0)) * 1.04) / n;
+    this.ends = [x0, y0, x1, y1]; this.seg = (Math.max(3, Math.hypot(x1 - x0, y1 - y0)) * 1.04) / n;
     if (this.fresh) { this.fresh = false; this.p.forEach((q, i) => { q.x = q.a = x0 + ((x1 - x0) * i) / n; q.y = q.b = y0 + ((y1 - y0) * i) / n; }); for (let i = 0; i < 60; i++) this.step(); }
   }
   /** One tick of movement. Returns how far anything moved. */
@@ -41,15 +40,14 @@ export class Cable {
       for (let j = 0; j < m; j++) { const x = a.x + ((b.x - a.x) * j) / m, y = a.y + ((b.y - a.y) * j) / m, q = S.at(-1); if (q) len += Math.hypot(x - q[0], y - q[1]); S.push([x, y, len]); }
     }
     const disc = (x: number, y: number, q: number, col: string): void => { g.fillStyle = col; const X = Math.round(x), Y = Math.round(y), n = Math.floor(q); for (let j = -n; j <= n; j++) { const w = Math.floor(Math.sqrt(q * q - j * j + 0.4)); g.fillRect(X - w, Y + j, 2 * w + 1, 1); } };
-    for (const [x, y] of S) disc(x, y, r + 1.2, INK);
-    if (r < 2) { for (const [x, y, l] of S) { g.fillStyle = l % 14 < 3 ? tone(c, '#ffffff', 0.35) : c; g.fillRect(Math.round(x), Math.round(y), 2, 2); } return; }
-    const dark = tone(c, '#000000', 0.4), rib = tone(c, '#000000', 0.62), lite = tone(c, '#ffffff', 0.4);
+    if (r < 2) { for (const [x, y, l] of S) { g.fillStyle = l % 8 < 2 ? tone(c, '#fff8e6', 0.35) : c; g.fillRect(Math.round(x), Math.round(y), 1, 1); } return; }
+    const dark = tone(c, '#0b0c10', 0.5), rib = tone(c, '#0b0c10', 0.62), lite = tone(c, '#fff8e6', 0.45);
     for (const [x, y] of S) disc(x, y, r, dark);
-    for (const [x, y] of S) disc(x - 0.6, y - 0.8, r - 1.4, c);
-    for (const [x, y] of S) disc(x - r * 0.35, y - r * 0.45, r * 0.18, lite);
+    for (const [x, y] of S) disc(x - 0.5, y - 0.4, r - 1, c);
+    for (const [x, y] of S) disc(x - 1, y - 0.6, 0, lite);
     if (this.ribs) S.forEach(([x, y, l], i) => {
       const q = S[i + 1];
-      if (!q || Math.floor(l / 5) === Math.floor(q[2] / 5)) return;
+      if (!q || Math.floor(l / 4) === Math.floor(q[2] / 4)) return;
       const d = Math.hypot(q[0] - x, q[1] - y) || 1, nx = -(q[1] - y) / d, ny = (q[0] - x) / d;
       g.fillStyle = rib; for (let k = -r; k <= r; k += 0.5) g.fillRect(Math.round(x + nx * k), Math.round(y + ny * k), 1, 1);
     });

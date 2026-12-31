@@ -1,0 +1,10 @@
+name: The long shore
+about: Standing inside a ring world, where the land climbs up and meets overhead
+seed: 1970
+scale: ringworld
+style: { mode: ramp, pixel: 3, palette: ["#070A14", "#14335A", "#2F7A8A", "#8FC08A", "#F2E2B0", "#FFFFFF"], dither: bayer8 }
+camera: { distance: 5, pitch: -14 }
+ringworld: { width: 0.5, nights: 3, ocean: "#14406B", low: "#3F8A5A", mid: "#A8A060", high: "#F2E8D0", hazeColor: "#7FC0D8" }
+nebula: { density: 0 }
+stars: { density: 0.6, tint: 0 }
+animation: { spin: 1, duration: 20 }

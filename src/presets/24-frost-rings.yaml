@@ -1,0 +1,14 @@
+name: Frost rings
+about: A frozen world with bright, thin rings
+seed: 310
+scale: orbit
+style: { mode: ramp, pixel: 3, palette: ["#060A12", "#12304A", "#2F7A94", "#8FD6DC", "#F4FFFF"], dither: bayer4 }
+camera: { distance: 5.2, pitch: 16, roll: 24 }
+light: { azimuth: -62, elevation: 22, intensity: 1.4, ambient: 0.03 }
+body: { seaLevel: 0.42, iceCaps: 0.75, relief: 0.6, tilt: 12, ocean: "#1C5A78", low: "#5AA6B8", mid: "#A8DCE0", high: "#F4FFFF", ice: "#F4FFFF" }
+clouds: { cover: 0.12 }
+atmosphere: { density: 0.5, color: "#8FD6DC" }
+rings: { opacity: 0.95, inner: 1.45, outer: 2.5, detail: 34, color: "#DDF6F8" }
+moon: { count: 2, size: 0.08, distance: 2.9, angle: 60, inclination: 6 }
+nebula: { density: 0.25, coverage: 0.4, outer: "#0B1C30", mid: "#1F5A74", core: "#8FD6DC" }
+stars: { tint: 0 }

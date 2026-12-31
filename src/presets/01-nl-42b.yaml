@@ -4,7 +4,7 @@ seed: 42
 scale: orbit
 style:
   mode: ramp
-  pixel: 6
+  pixel: 3
   # Dark to light: brightness picks the colour, dithering blends neighbours
   palette: ["#0A0A0D", "#6E1027", "#E0284F", "#ECE8E1"]
   dither: bayer4

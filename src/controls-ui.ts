@@ -2,24 +2,30 @@
 // They are real form controls with metal drawn on them, so keyboards and screen readers work.
 import { SCHEMA, type Recipe, type Value } from './schema.ts';
 import { FADERS, SWITCHES } from './layout.ts';
-import { choice, h, key } from './dom.ts';
+import { choice, group, h, key } from './dom.ts';
 import { ART, skin } from './metal.ts';
+import { RAMP } from './solid.ts';
 
 export interface KnobHost { recipe(): Recipe; set(path: string[], value: Value): void; commit(): void }
 export interface Widget { el: HTMLElement; refresh(): void; wide?: boolean }
 
 const WORDS: Record<string, string> = { ramp: 'Ramp', posterize: 'Steps', nearest: 'Nearest', smooth: 'Smooth', none: 'None', checker: 'Checker', bayer4: 'Fine', bayer8: 'Finer', noise: 'Noise',
-  rocky: 'Rocky', gas: 'Gas', star: 'Star', continuous: 'Continuous', swing: 'Swing' };
-const TIPS: Record<string, string> = { ramp: 'Palette by brightness', posterize: 'Few steps per colour', nearest: 'Closest palette colours', smooth: 'No palette, full colour', bayer4: '4 x 4 dither pattern', bayer8: '8 x 8 dither pattern', swing: 'There and back, for short loops' };
+  rocky: 'Rocky', gas: 'Gas', star: 'Star', continuous: 'Continuous', swing: 'Swing', land: 'The land', sky: 'The sky',
+  still: 'Still', orbit: 'Orbit', poles: 'Over poles', drift: 'Drift', push: 'Push in', flyby: 'Flyby' };
+const TIPS: Record<string, string> = { ramp: 'Palette by brightness', posterize: 'Few steps per colour', nearest: 'Closest palette colours', smooth: 'No palette, full colour', bayer4: '4 x 4 dither pattern', bayer8: '8 x 8 dither pattern', land: 'The land holds still, and the sun and stars go by', sky: 'The sky holds still, and the land rolls by', swing: 'There and back, for short loops',
+  orbit: 'Circles around the side', poles: 'Circles over the top and underneath', drift: 'Sways gently', push: 'Moves in and back out', flyby: 'Swings past, close by' };
 
 /** Puts a slider's handle and its light where the value is, on whole pixels. */
 const sizes = new WeakMap<Element, number>();
 function fill(r: HTMLInputElement): void {
   const f = Number(r.style.getPropertyValue('--f')) || 0;
-  if (r.classList.contains('fader')) for (const e of [r, r.parentElement!]) e.style.setProperty('--y', `${Math.round((66 * f) / ART) * ART}px`);
-  else r.style.setProperty('--x', `${Math.round((((sizes.get(r) ?? 22) - 22) * f) / ART) * ART}px`);
+  if (r.classList.contains('fader')) for (const e of [r, r.parentElement!]) e.style.setProperty('--y', `${Math.round((72 * f) / ART) * ART}px`);
+  else r.style.setProperty('--x', `${Math.round((((sizes.get(r) ?? 27) - 27) * f) / ART) * ART}px`);
 }
 const sized = new ResizeObserver((l) => { for (const e of l) { sizes.set(e.target, (e.target as HTMLElement).offsetWidth); fill(e.target as HTMLInputElement); } });
+
+/** For sliders outside the panels. Returns a function that moves the drawn handle to the value. */
+export function track(r: HTMLInputElement): () => void { const show = (): void => { r.style.setProperty('--f', String((r.valueAsNumber - Number(r.min)) / (Number(r.max) - Number(r.min)))); fill(r); }; sized.observe(r); show(); return show; }
 
 export function knob(host: KnobHost, sk: string, k: string, flat = false): Widget {
   const p = SCHEMA[sk]!.params[k]!, path = [sk, k], id = `p-${sk}-${k}`, get = (): Value => host.recipe().values[sk]![k]!, commit = (): void => host.commit();
@@ -74,7 +80,7 @@ export function knob(host: KnobHost, sk: string, k: string, flat = false): Widge
           ...list.map((_, i) => h('label', { class: 'colour' }, h('span', { class: 'cap' }, h('input', { type: 'color', 'aria-label': `Colour ${i + 1}`, change: commit, input: (e) => {
             const next = [...(get() as string[])]; next[i] = (e.target as HTMLInputElement).value.toUpperCase(); host.set(path, next);
           } })))),
-          h('div', { class: 'keys' },
+          group('keys pair',
             Object.assign(key('Remove', () => { host.set(path, (get() as string[]).slice(0, -1)); commit(); }, { label: 'Remove the last colour' }), { disabled: list.length <= 2 }),
             Object.assign(key('Add', () => { const l = get() as string[]; host.set(path, [...l, l.at(-1)!]); commit(); }, { label: 'Add a colour' }), { disabled: list.length >= 16 })));
       }
@@ -97,7 +103,7 @@ export function layerSwitch(host: KnobHost, sk: string): Widget {
 
 /** Drag the light around a ball. Azimuth and elevation in one move. */
 export function lightPad(host: KnobHost): Widget {
-  const N = 88, c = h('canvas', { width: N, height: N }), g = c.getContext('2d')!, rad = Math.PI / 180;
+  const N = 60, c = h('canvas', { width: N, height: N }), g = c.getContext('2d')!, rad = Math.PI / 180;
   const get = (k: string): number => host.recipe().values.light![k] as number;
   const pad = skin(h('div', { class: 'pad', tabindex: 0, role: 'group', 'aria-label': 'Light direction. Arrow keys turn and lift it.', 'data-tip': 'Drag the light. Double-click puts it behind' }, c), 'graph');
   const put = (az: number, el: number): void => { host.set(['light', 'azimuth'], Math.round(az)); host.set(['light', 'elevation'], Math.round(Math.max(-90, Math.min(90, el)))); };
@@ -127,11 +133,11 @@ export function lightPad(host: KnobHost): Widget {
       const q = (i * i + j * j) / r / r;
       if (q > 1) continue;
       const l = (i / r) * lx - (j / r) * ly + Math.sqrt(1 - q) * lz, mix = ((i + j) & 1) === 1;
-      dot(m + i, m + j, 1, 1, l > 0.75 ? '#e5e5e6' : l > 0.5 || (l > 0.42 && mix) ? '#aeaeb0' : l > 0.2 || (l > 0.12 && mix) ? '#7d7d7f' : l > 0 ? '#434344' : '#313132');
+      dot(m + i, m + j, 1, 1, l > 0.75 ? RAMP[10] : l > 0.5 || (l > 0.42 && mix) ? RAMP[8] : l > 0.2 || (l > 0.12 && mix) ? RAMP[6] : l > 0 ? RAMP[4] : RAMP[3]);
     }
     const a = Math.acos(Math.max(-1, Math.min(1, lz))), R = 0.62, d = lz >= 0 ? Math.sin(a) * R : R + ((a - Math.PI / 2) / (Math.PI / 2)) * (0.92 - R), s = Math.hypot(lx, ly) || 1;
     const X = Math.round(m + (lx / s) * d * m), Y = Math.round(m - (ly / s) * d * m);
-    for (let t = 0; t < 1; t += 0.04) dot(Math.round(m + (X - m) * t), Math.round(m + (Y - m) * t), 1, 1, '#c4601a');
-    dot(X - 3, Y - 3, 7, 7, '#7a3510'); dot(X - 3, Y - 3, 7, 6, lz >= 0 ? '#ff8a2e' : '#c4601a'); dot(X - 3, Y - 3, 7, 1, '#ffc58a');
+    for (let t = 0; t < 1; t += 0.05) dot(Math.round(m + (X - m) * t), Math.round(m + (Y - m) * t), 1, 1, '#c4601a');
+    dot(X - 2, Y - 2, 5, 5, '#b84a22'); dot(X - 2, Y - 2, 5, 4, lz >= 0 ? '#ff8a2e' : '#c4601a'); dot(X - 2, Y - 2, 4, 1, '#ffd696');
   } };
 }

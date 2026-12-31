@@ -1,0 +1,11 @@
+name: Slow crash
+about: Two cores about to become one, with new stars lighting up between them
+seed: 39
+scale: merger
+style: { mode: smooth, pixel: 2 }
+camera: { distance: 3.2, pitch: 62, roll: -30 }
+merger: { distance: 0.7, size: 0.9, tilt: -50, tails: 1, reach: 0.8, bridge: 0.9, burst: 1.1, second: "#FFB070", tail: "#5AA0E8" }
+galaxy: { arms: 3, twist: 3.6, knots: 1, dust: 0.9 }
+nebula: { density: 0 }
+stars: { density: 0.5 }
+animation: { spin: 0.5, duration: 12 }

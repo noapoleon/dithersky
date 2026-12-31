@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { decodeShare, docText, encodeShare, gifLength, loopsToClose, parseRecipe, setInDoc, toGLSLBody } from '../src/recipe.ts';
+import { MAX_FRAMES, decodeShare, docText, encodeShare, gifLength, loopsToClose, parseRecipe, setInDoc, toGLSLBody } from '../src/recipe.ts';
 
 test('empty and partial recipes get defaults', () => {
   assert.equal(parseRecipe('').recipe.scale, 'orbit');
@@ -77,4 +77,11 @@ test('every preset is valid', () => {
   const files = readdirSync(dir);
   assert.ok(files.length > 0);
   for (const f of files) assert.deepEqual(parseRecipe(readFileSync(new URL(f, dir), 'utf8')).warnings, [], f);
+});
+
+test('every preset can be saved as a looping GIF', () => {
+  for (const f of readdirSync('src/presets')) {
+    const g = gifLength(parseRecipe(readFileSync(`src/presets/${f}`, 'utf8')).recipe);
+    assert.ok(g && g.frames <= MAX_FRAMES, `${f}: ${g?.frames} frames`);
+  }
 });

@@ -1,0 +1,10 @@
+name: Metronome
+about: A big slow pulsar in two colours, all lines and light
+seed: 12
+scale: pulsar
+style: { mode: ramp, pixel: 3, palette: ["#0B0A12", "#E8D9FF"], dither: bayer8, exposure: 0.75 }
+camera: { distance: 3.6, pitch: 6 }
+pulsar: { size: 0.34, tilt: 62, beam: 1.1, width: 0.35, field: 1, wind: 0, beamColor: "#C8B0FF", fieldColor: "#E8D9FF" }
+nebula: { density: 0 }
+stars: { density: 0.4, tint: 0 }
+animation: { spin: 1, duration: 8 }

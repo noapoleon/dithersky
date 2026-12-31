@@ -1,16 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SCALES, SCHEMA } from '../src/schema.ts';
-import { docText, encodeShare, parseRecipe, readImport, setInDoc } from '../src/recipe.ts';
+import { DIAL, SCALES, SCHEMA } from '../src/schema.ts';
+import { docText, encodeShare, loopsToClose, parseRecipe, readImport, setInDoc } from '../src/recipe.ts';
 import { ASPECTS, cropTo, frameRect, frameView, heldView, screenView, withAspect, withSize, type Canvas } from '../src/view.ts';
 import { randomRecipe, randomize } from '../src/random.ts';
 import { COLOR_SETS, applyColors } from '../src/colors.ts';
 import { FADERS, SWITCHES, thingsFor } from '../src/layout.ts';
 
+import { MOVES, groundTurn, moved, skyCamera } from '../src/motion.ts';
+import { FIRST_DAY, daily, isDay, shiftDay } from '../src/daily.ts';
+import { facts } from '../src/facts.ts';
+
 test('every knob has a place in a panel, at every scale', () => {
   for (const scale of SCALES) {
     const placed = thingsFor(scale).flatMap((t) => t.pages.flatMap((p) => p.items)).filter((i) => i.includes('.'));
-    const wanted = Object.entries(SCHEMA).filter(([, s]) => !s.scales || s.scales.includes(scale)).flatMap(([sk, s]) => Object.keys(s.params).map((k) => `${sk}.${k}`));
+    const wanted = Object.entries(SCHEMA).filter(([sk]) => sk !== 'canvas').filter(([, s]) => !s.scales || s.scales.includes(scale)).flatMap(([sk, s]) => Object.keys(s.params).map((k) => `${sk}.${k}`))
+      // These two sit with the moons and the satellites, which only planets have
+      .filter((i) => !['animation.orbit', 'animation.satellites'].includes(i) || scale === 'ground' || scale === 'orbit');
     assert.deepEqual([...placed].sort(), [...wanted].sort(), scale);
   }
   for (const f of [...FADERS, ...Object.entries(SWITCHES).map(([sk, [k]]) => `${sk}.${k}`)]) {
@@ -88,4 +94,44 @@ test('frame settings survive YAML', () => {
   const { doc } = parseRecipe('canvas: { width: 600 }');
   setInDoc(doc, ['canvas', 'x'], 0.12345);
   assert.equal(parseRecipe(docText(doc)).recipe.values.canvas!.x, 0.12345);
+});
+
+test('camera moves close on themselves', () => {
+  for (const scale of ['orbit', 'ground']) for (const move of MOVES) {
+    const r = parseRecipe(`scale: ${scale}\nanimation: { camera: ${move}, cameraSpeed: 0.25, spin: 1, clouds: 1, orbit: 1, satellites: 1 }`).recipe, n = loopsToClose(r)!;
+    assert.equal(n, move === 'still' ? 1 : 4, move);
+    const at = (t: number) => { const v = moved(r, t).values, k = scale === 'ground' ? 'ground' : 'camera'; return Object.values(v[k]!).map((x) => (typeof x === 'number' ? Math.round((((x % 360) + 360) % 360) * 1e6) / 1e6 % 360 : x)); };
+    assert.deepEqual(at(n), at(0), `${scale} ${move}`);
+    if (move !== 'still') assert.notDeepEqual(at(0.7), at(0));
+  }
+});
+
+test('the planet of the day is steady, lit, and never a star', () => {
+  let day = FIRST_DAY;
+  const names = new Set<string>();
+  for (let i = 0; i < 60; i++, day = shiftDay(day, 1)) {
+    const { text, recipe } = daily(day);
+    assert.equal(text, daily(day).text); assert.ok(isDay(day));
+    assert.deepEqual(parseRecipe(text).warnings, []);
+    assert.equal(recipe.scale, 'orbit'); assert.notEqual(recipe.values.body!.type, 'star');
+    assert.ok(Math.abs((recipe.values.camera!.yaw as number) - (recipe.values.light!.azimuth as number)) < 76);
+    names.add(text);
+  }
+  assert.equal(names.size, 60);
+  assert.ok(!isDay('2026-13-01') && !isDay('2026-02-30') && !isDay('soon'));
+});
+
+test('on the ground, the sky comes back after a day, or holds still', () => {
+  const at = (follow: string, turn: number): number[] => { const r = parseRecipe(`scale: ground\nground: { follow: ${follow}, lat: 20 }\nanimation: { spin: 1 }`).recipe; return [...skyCamera(r, turn), groundTurn(r, turn).spin]; };
+  const same = (a: number[], b: number[]): boolean => a.every((v, i) => Math.abs(v - b[i]!) < 1e-6);
+  assert.ok(same(at('land', 0), at('land', 1)) && !same(at('land', 0), at('land', 0.3)));
+  assert.ok(same(at('sky', 0).slice(0, 9), at('sky', 0.3).slice(0, 9)) && at('sky', 0.3)[9]! > 1);
+  // Still a rotation: each axis has length 1
+  for (const i of [0, 3, 6]) assert.ok(Math.abs(Math.hypot(...at('land', 0.3).slice(i, i + 3)) - 1) < 1e-6);
+});
+
+test('the slider holds every scale once', () => { assert.deepEqual(DIAL.map((d) => d.scale).sort(), [...SCALES].sort()); });
+
+test('every scale has facts for its card', () => {
+  for (const scale of SCALES) { const f = facts(parseRecipe(`seed: 7\nscale: ${scale}`).recipe); assert.ok(f.kind && f.rows.length >= 3 && f.rows.length <= 8, scale); assert.ok(f.rows.every(([k, v]) => k && v && !/NaN|undefined/.test(v)), scale); }
 });

@@ -1,0 +1,10 @@
+name: Evening ring
+about: Lilac seas and lit towns, with night coming down the ring
+seed: 2312
+scale: ringworld
+style: { mode: ramp, pixel: 3, palette: ["#090914", "#2A2358", "#6A4A9A", "#E08AA0", "#FFD8A8", "#FFFBEA"], dither: bayer8 }
+camera: { distance: 4.4, pitch: -10, yaw: -12, roll: 5 }
+ringworld: { width: 0.6, relief: 0.1, seaLevel: 0.52, walls: 0.5, clouds: 0.5, haze: 0.5, nights: 4, cities: 1, ocean: "#2A2358", low: "#6A4A9A", mid: "#C0789A", high: "#FFD8C0", hazeColor: "#E08AA0", wall: "#8A7AA8" }
+nebula: { density: 0.35, coverage: 0.45, outer: "#14102C", mid: "#4A3080", core: "#E08AA0" }
+stars: { density: 0.6, tint: 0 }
+animation: { spin: 1, duration: 20 }

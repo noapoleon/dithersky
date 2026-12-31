@@ -1,0 +1,10 @@
+name: Glass door
+about: A cold blue mouth in a dark green cloud
+seed: 616
+scale: wormhole
+style: { mode: ramp, pixel: 3, palette: ["#060B0C", "#0F3A3A", "#2F8A8A", "#8AD8F0", "#F4FFFF"], dither: bayer4 }
+camera: { distance: 3.6, yaw: 20, pitch: 8 }
+wormhole: { size: 0.95, tunnel: 0.9, rim: 0.9, planet: 0.8, sun: 0.9, gas: 1, deep: "#0F2A4A", mid: "#3A8AD0", light: "#E0FBFF", planetColor: "#8AD8F0", rimColor: "#C8F4FF" }
+nebula: { density: 0.6, coverage: 0.55, outer: "#0A2422", mid: "#1F6A5A", core: "#5AC0A0" }
+stars: { tint: 0 }
+animation: { spin: 0, duration: 12 }

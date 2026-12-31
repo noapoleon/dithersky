@@ -2,8 +2,8 @@ name: Moon court
 about: A gas giant with six moons
 seed: 38
 scale: orbit
-style: { mode: posterize, pixel: 4, levels: 6 }
-camera: { distance: 5.4, pitch: 12 }
+style: { mode: posterize, pixel: 2, levels: 6 }
+camera: { distance: 3.6, pitch: 12, roll: 14, x: -0.15 }
 light: { azimuth: 50, elevation: 20, intensity: 1.25 }
 body: { type: gas, tilt: 8, bands: 8, storms: 0.5, ocean: "#2C5A6E", low: "#4E8C94", mid: "#A8CFC0", high: "#F0EBCF" }
 clouds: { cover: 0 }

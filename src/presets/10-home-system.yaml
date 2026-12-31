@@ -2,8 +2,8 @@ name: Home system
 about: Planets, an asteroid belt and a warm star
 seed: 4
 scale: system
-style: { mode: posterize, pixel: 4, levels: 7 }
-camera: { distance: 3.4, pitch: 28, yaw: 20 }
+style: { mode: posterize, pixel: 2, levels: 7 }
+camera: { distance: 2.5, pitch: 24, yaw: 20, roll: -8 }
 system: { planets: 7, spacing: 0.4, planetSize: 2.2 }
 nebula: { density: 0.25, coverage: 0.4, outer: "#101433", mid: "#33407A", core: "#B9C6F0" }
 body: { ocean: "#2A6CA8", low: "#4C8A3F", mid: "#C08A55", high: "#EAD9B8" }

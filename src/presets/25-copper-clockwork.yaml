@@ -1,0 +1,11 @@
+name: Copper clockwork
+about: A planetary system drawn like an old brass machine
+seed: 1712
+scale: system
+style: { mode: ramp, pixel: 2, palette: ["#0C0805", "#3A2010", "#8A4E20", "#D89A48", "#FFE9B8"], dither: bayer8 }
+camera: { distance: 3.3, pitch: 52, yaw: 30, roll: -10 }
+system: { planets: 8, spacing: 0.36, planetSize: 2.5, starSize: 0.3, starColor: "#FFD98A", orbits: 1, belt: 0.9 }
+body: { ocean: "#5A2E12", low: "#8A4E20", mid: "#D89A48", high: "#FFE9B8" }
+nebula: { density: 0 }
+stars: { density: 0.3, tint: 0 }
+animation: { duration: 12 }

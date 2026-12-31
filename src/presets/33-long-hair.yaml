@@ -1,0 +1,10 @@
+name: Long hair
+about: A comet with a straight blue tail and a golden one that bends away
+seed: 1997
+scale: comet
+style: { mode: ramp, pixel: 3, palette: ["#06070F", "#152A5A", "#3A78D0", "#F0B870", "#FFF6E0"], dither: bayer8 }
+camera: { distance: 4, yaw: 10, roll: 6 }
+comet: { gas: 1.1, dust: 1.7, curve: -0.9, spread: 0.6, gasColor: "#3A78D0", dustColor: "#F0B870", head: "#FFF6E0" }
+nebula: { density: 0 }
+stars: { density: 0.55, tint: 0 }
+animation: { spin: 1, duration: 8 }

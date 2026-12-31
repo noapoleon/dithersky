@@ -1,0 +1,10 @@
+name: Ghost shell
+about: A thin green bubble, with the small star that blew it still inside
+seed: 1604
+scale: remnant
+style: { mode: ramp, pixel: 3, palette: ["#05090B", "#0E3440", "#2A8A7A", "#A4E8B0", "#FBFFE8"], dither: bayer8 }
+camera: { distance: 3.4, pitch: 30, yaw: -50 }
+remnant: { radius: 1.2, thickness: 0.12, brightness: 0.75, filaments: 1, lumps: 0.8, warp: 0.35, rim: 0.6, glow: 0.1, star: 1, inner: "#A4E8B0", mid: "#2A8A7A", outer: "#1A5A70", rimColor: "#8AE0D0" }
+nebula: { density: 0 }
+stars: { density: 0.6, tint: 0 }
+animation: { spin: 0.25, duration: 12 }

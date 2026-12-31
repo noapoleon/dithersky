@@ -1,0 +1,14 @@
+name: Day and night
+about: Stand still on a busy coast while the sun, the stars and two moons go by
+seed: 7
+scale: ground
+style: { mode: ramp, pixel: 3, palette: ["#070812", "#18204A", "#3E4C8C", "#C9744E", "#FFC27A", "#FFF4D8"], dither: bayer8 }
+ground: { altitude: 0.12, relief: 0.14, detail: 0.6, look: 6, lat: 22, lon: -30, wide: 0.75, follow: land }
+light: { azimuth: 52, elevation: 14, intensity: 1.4, ambient: 0.04 }
+body: { seaLevel: 0.48, iceCaps: 0, cities: 1, civilization: 0.45, ocean: "#1A2A5C", low: "#4A5A6A", mid: "#8A6A5A", high: "#E0C0A0", cityColor: "#FFC27A" }
+clouds: { cover: 0.15 }
+atmosphere: { density: 0.5, color: "#7A8CE0" }
+moon: { count: 2, size: 0.14, distance: 2.4, angle: -30, inclination: 24 }
+nebula: { density: 0.3, coverage: 0.4, outer: "#12183C", mid: "#3E4C8C", core: "#C9A0D0" }
+stars: { density: 0.7, tint: 0 }
+animation: { spin: 1, orbit: 1, clouds: 0, duration: 20 }

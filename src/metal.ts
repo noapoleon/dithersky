@@ -1,195 +1,145 @@
-// Draws the interface in code. One unit here is one art pixel, shown as 2 x 2 CSS pixels.
-// Greys are neutral, light comes from the top left, and orange is only used for things that light up.
-export const ART = 2;
-/** Dark to light. */
-export const G = ['#171717', '#232324', '#313132', '#434344', '#5a5a5c', '#7d7d7f', '#aeaeb0', '#e5e5e6'] as const;
-export const LIT = '#ff8a2e', LIT_TOP = '#ffc58a';
-const INK = '#09090a', SHELL = '#3a3a3b', PLATE = '#49494a', PIT = '#151516', FRAME = '#777778', KEY = '#545455', LIGHT = '#b2b2b3', RIM = '#737374', MARK = '#e4e4e5';
+import { within, EMBER, HOT, ORANGE, RAMP, RED, block, buffer, dot, fill, keycap, lamp, pipe, post, recess, screw, shadow, vent, finish, type Buf, type Corners } from './solid.ts';
 
-export interface Buf { w: number; h: number; d: Uint32Array<ArrayBuffer> }
+// Draws the interface in code, from the shapes in solid.ts. One unit here is one art pixel, shown as 3 x 3 CSS pixels.
+// The letters are finer, at 2 x 2, because they would not fit otherwise. Orange is only used for things that light up.
+export const ART = 3;
+/** Whole art pixels in a length. */
+export const dots = (px: number): number => Math.floor(px / ART + 0.01);
+export const LIT = '#ff8a2e';
 type Rgb = [number, number, number];
 const rgb = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
-const packed = new Map<string, number>();
-const K = (h: string): number => {
-  let v = packed.get(h);
-  if (v === undefined) { const [r, g, b] = rgb(h); v = (0xff000000 | (b << 16) | (g << 8) | r) >>> 0; packed.set(h, v); }
-  return v;
-};
 /** Mixes colour a towards colour b. */
 export const tone = (a: string, b: string, k: number): string => {
   const B = rgb(b);
   return `#${rgb(a).map((v, i) => Math.max(0, Math.min(255, Math.round(v + (B[i]! - v) * k))).toString(16).padStart(2, '0')).join('')}`;
 };
-
-export const buffer = (w: number, h: number): Buf => ({ w, h, d: new Uint32Array(w * h) });
-const px = (b: Buf, x: number, y: number, c: string): void => { if (x >= 0 && y >= 0 && x < b.w && y < b.h) b.d[y * b.w + x] = K(c); };
-const R = (b: Buf, x: number, y: number, w: number, h: number, c: string): void => {
-  const k = K(c), x0 = Math.max(0, x), x1 = Math.min(b.w, x + w);
-  if (x1 > x0) for (let j = Math.max(0, y); j < Math.min(b.h, y + h); j++) b.d.fill(k, j * b.w + x0, j * b.w + x1);
-};
-const rnd = (a: number, b: number, c: number): number => {
-  let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 1274126177);
-  h = Math.imul(h ^ (h >>> 13), 1597334677);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
-
-
-// ------------------------------------------------------------------ parts
-const CUTS: number[][] = [[], [1], [2, 1], [3, 1, 1], [4, 2, 1, 1]];
-const rr = (b: Buf, x: number, y: number, w: number, h: number, r: number, c: string): void => { const t = CUTS[r]!; for (let j = 0; j < h; j++) { const i = t[j] || t[h - 1 - j] || 0; R(b, x + i, y + j, w - 2 * i, 1, c); } };
 type Rect = readonly [x: number, y: number, w: number, h: number];
-/** A solid part made of joined blocks: inked outline, lit top left edge, and an optional seam inside. */
-function form(b: Buf, rects: readonly Rect[], base: string, o: { r?: number; seam?: number } = {}): void {
-  const x0 = Math.min(...rects.map((q) => q[0])) - 4, y0 = Math.min(...rects.map((q) => q[1])) - 4, w = Math.max(...rects.map((q) => q[0] + q[2])) - x0 + 4, h = Math.max(...rects.map((q) => q[1] + q[3])) - y0 + 4, r = o.r ?? 2;
-  const solid = new Uint8Array(w * h), d = new Int16Array(w * h);
-  for (const [x, y, a, c] of rects) for (let j = 0; j < c; j++) solid.fill(1, (y - y0 + j) * w + x - x0, (y - y0 + j) * w + x - x0 + a);
-  const full = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < w && y < h && solid[y * w + x] === 1, at = (x: number, y: number): number => (x < 0 || y < 0 || x >= w || y >= h ? 0 : d[y * w + x]!);
-  // Outer corners lose a few dots; inner ones stay square
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (!full(x, y)) continue;
-    let cut = false;
-    if (!full(x - r, y) || !full(x + r, y)) for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-      let i = 0, j = 0;
-      while (i < r && full(x + sx * (i + 1), y)) i++;
-      while (j < r && full(x, y + sy * (j + 1))) j++;
-      if (i + j < r) cut = true;
-    }
-    d[y * w + x] = cut ? 0 : 99;
-  }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(x, y)) d[y * w + x] = Math.min(at(x, y), 1 + Math.min(at(x - 1, y), at(x, y - 1)));
-  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) if (at(x, y)) d[y * w + x] = Math.min(at(x, y), 1 + Math.min(at(x + 1, y), at(x, y + 1)));
-  const T = (k: number): string => tone(base, k > 0 ? '#ffffff' : '#000000', Math.abs(k)), hi = T(0.5), mid = T(0.2), lo = T(-0.45), soft = T(-0.14), seam = T(-0.6), lip = T(0.14);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const k = at(x, y);
-    if (!k) continue;
-    const gy = at(x, y + 1) - at(x, y - 1), gx = at(x + 1, y) - at(x - 1, y), lit = gy > 0 || (gy === 0 && gx > 0), gap = rnd(x >> 4, y >> 4, w) < 0.18;
-    px(b, x + x0, y + y0, k === 1 ? INK : k === 2 ? (lit ? (gap ? mid : hi) : lo) : k === 3 ? (lit ? mid : soft) : o.seam && k === o.seam ? seam : o.seam && k === o.seam + 1 && lit ? lip : base);
-  }
-}
-/** A hole cut into a panel; its rim catches light at the bottom. */
-function pit(b: Buf, x: number, y: number, w: number, h: number, c = PIT, r = 2): void { rr(b, x - 1, y, w + 2, h + 2, r, RIM); rr(b, x - 1, y - 1, w + 2, h + 2, r, INK); rr(b, x, y, w, h, r, c); R(b, x + r, y, w - 2 * r, 2, tone(c, '#000000', 0.6)); }
-const plate = (b: Buf, x: number, y: number, w: number, h: number, c = PLATE): void => form(b, [[x, y, w, h]], c, { r: 1 });
-const stud = (b: Buf, x: number, y: number): void => { rr(b, x - 4, y - 4, 9, 9, 3, INK); rr(b, x - 3, y - 3, 7, 7, 2, '#868687'); rr(b, x - 2, y - 2, 6, 6, 2, '#4a4a4b'); rr(b, x - 1, y - 1, 3, 3, 1, INK); };
-const grille = (b: Buf, x: number, y: number, n: number, m: number): void => { for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { R(b, x + i * 4, y + j * 4, 2, 2, INK); px(b, x + i * 4 + 1, y + j * 4 + 2, RIM); } };
-const slots = (b: Buf, x: number, y: number, n: number, h: number): void => { for (let i = 0; i < n; i++) { rr(b, x + i * 5, y, 3, h, 1, INK); R(b, x + i * 5 + 3, y + 2, 1, h - 3, RIM); } };
-const print = (b: Buf, x: number, y: number): void => { R(b, x, y, 5, 5, MARK); R(b, x + 1, y + 1, 3, 3, FRAME); R(b, x + 8, y, 20, 2, MARK); R(b, x + 8, y + 3, 11, 2, MARK); };
 
 // ------------------------------------------------------------------- keys
-/** A key: a flat square face with a front below it. Pushed in, it sinks into the shadow of the frame around it. `seat` is the lit edge under a key that stands alone. */
-function hard(b: Buf, base: string, down: boolean, seat = true): void {
-  const w = b.w, h = b.h, d = down ? 3 : 0, F = h - (seat ? 8 : 7), end = h - (seat ? 2 : 1), k = (v: number): string => tone(base, v > 0 ? '#ffffff' : '#000000', Math.abs(v));
-  R(b, 0, 0, w, h, INK); if (seat) R(b, 0, h - 1, w, 1, RIM);
-  R(b, 1, 1 + d, w - 2, end - 1 - d, k(-0.52)); R(b, 1, end - 1, w - 2, 1, k(-0.68));
-  R(b, 1, 1 + d, w - 2, F, base); R(b, 1, d + F, w - 2, 1, k(-0.16));
-  if (down) { R(b, 1, 1 + d, w - 2, 2, k(-0.4)); R(b, 1, 1 + d, 2, F, k(-0.4)); R(b, 3, 3 + d, w - 4, 1, k(-0.18)); return; }
-  R(b, 1, 1, w - 2, 1, k(0.38)); R(b, 1, 2, 1, F - 1, k(0.16)); R(b, w - 2, 2, 1, F - 1, k(-0.2));
-}
-/** The light strip on the front of a key that is always ready, like Save PNG. */
-function strip(b: Buf, on: boolean): void { const y = b.h - 6; R(b, 4, y, b.w - 8, 4, '#0c0c0d'); R(b, 5, y + 1, b.w - 10, 2, on ? LIT : '#333334'); if (on) R(b, 6, y + 1, b.w - 12, 1, LIT_TOP); }
-export const CELL = 6;
-export const cells = (w: number): number => Math.max(1, Math.floor((w - 3) / CELL));
+export const CELL = 4, CELL0 = 1;
+export const cells = (w: number): number => Math.max(1, Math.floor((w - 2) / CELL));
+/** The timeline: a row of thick little blocks in a recess. Lit ones glow; the others are dark glass. */
 function segments(b: Buf, on: boolean): void {
-  const n = cells(b.w), w = n * CELL + 3, h = b.h - 1;
-  R(b, 0, 0, w, h, '#0c0c0d'); R(b, 0, h, w, 1, RIM);
-  for (let i = 0; i < n; i++) { const x = 2 + i * CELL; R(b, x, 2, CELL - 1, h - 4, on ? LIT : '#262627'); R(b, x, 2, CELL - 1, 1, on ? LIT_TOP : '#333334'); R(b, x, h - 5, CELL - 1, 3, on ? '#c4601a' : '#1f1f20'); }
+  const n = cells(b.w), y = CELL0, h = b.h - 3, last = CELL0 + n * CELL - 2;
+  if (!on) recess(b, 0, 0, b.w, b.h, 4, { floor: 0, wall: 0.6 });
+  for (let i = 0; i < n; i++) {
+    const x = CELL0 + i * CELL;
+    fill(b, x, y, 3, h - 3, on ? ORANGE : 3); fill(b, x, y, 3, 1, on ? HOT : 5); fill(b, x, y + 1, 1, h - 5, on ? [255, 172, 98] : 4);
+    fill(b, x, y + h - 3, 3, 3, on ? EMBER : 1.6); fill(b, x, y + h - 4, 3, 1, on ? [255, 180, 104] : 4);
+  }
+  // The cells at the ends follow the round corners
+  for (let j = y; j < y + h; j++) for (const x of [CELL0, CELL0 + 1, CELL0 + 2, last - 2, last - 1, last]) if (!within(x, j, CELL0, y, last, h, [3, 3, 3, 3])) { b.d[j * b.w + x] = 0; if (!on && within(x, j, 0, 0, b.w, b.h, [4, 4, 4, 4])) dot(b, x, j, x > last - 3 && j > h / 2 ? 0 : 0.6); }
 }
-/** A slide switch. The window it uncovers lights up when it is on. */
+/** A timeline's width in CSS pixels, so that whole cells fill it exactly. */
+export const snugTimeline = (px: number): number => (Math.floor((dots(px) - 2) / CELL) * CELL + 2) * ART;
+/** A slide switch. The square window it uncovers lights up when it is on. */
 function rocker(on: boolean): Buf {
-  const b = buffer(36, 20), x = on ? 2 : 17;
-  pit(b, 1, 1, 34, 17, PIT, 0); R(b, on ? 20 : 4, 5, 12, 9, '#0c0c0d'); R(b, on ? 21 : 5, 6, 10, 7, on ? LIT : '#29292a'); if (on) R(b, 21, 6, 10, 1, LIT_TOP);
-  R(b, x, 2, 17, 15, INK); R(b, x + 1, 3, 15, 13, '#6d6d6e'); R(b, x + 1, 3, 15, 10, LIGHT); R(b, x + 1, 3, 15, 1, MARK);
-  for (const i of [5, 8, 11]) R(b, x + i, 6, 1, 4, '#4a4a4b');
+  const b = buffer(24, 13), x = on ? 1 : 11;
+  recess(b, 0, 0, 24, 13, 4, { floor: 0, wall: 1 }); fill(b, on ? 16 : 4, 4, 4, 4, on ? ORANGE : 3); if (on) fill(b, 16, 4, 3, 1, HOT);
+  block(b, x, 1, 12, 10, 3, { front: 2, g: 6.5, rim: 2 }); for (const i of [4, 6, 8]) fill(b, x + i, 3, 1, 4, 3);
   return b;
 }
 /** A ridged cap with a white line, the same on every slider. `across` is for sliders that run left to right. */
-function cap(long: number, wide: number, hot: boolean, across: boolean): Buf {
-  const b = across ? buffer(long, wide) : buffer(wide, long), m = long >> 1;
-  // i runs along the slider, j across it
-  const put = (i: number, j: number, n: number, k: number, c: string): void => (across ? R(b, i, j, n, k, c) : R(b, j, i, k, n, c));
-  put(0, 0, long, wide, INK);
-  for (let i = 1; i < long - 1; i++) {
-    const out = Math.abs(i - m) / m, rib = (i - m) % 2 === 0;
-    put(i, 1, 1, wide - 2, tone(rib ? (hot ? '#9a9a9b' : '#838384') : '#2a2a2b', '#000000', out * 0.35));
-  }
-  put(m, 1, 1, wide - 2, '#f4f4f5');
-  R(b, 1, 1, b.w - 2, 1, hot ? '#d6d6d7' : '#b2b2b3'); R(b, 1, b.h - 2, b.w - 2, 1, '#242425');
+function cap(w: number, h: number, hot: boolean, across: boolean): Buf {
+  const b = buffer(w, h);
+  block(b, 0, 0, w, h, 2, { front: 2, g: hot ? 7.5 : 6.5, rim: 2 });
+  if (across) for (const i of [-2, 0, 2]) fill(b, (w >> 1) + i, 2, 1, h - 6, i ? 3 : 11); else for (const j of [-1, 0, 1]) fill(b, 2, ((h - 2) >> 1) + j, w - 4, 1, j ? 4 : 11);
   return b;
 }
-function glass(b: Buf, dots = false, r = 2): void {
-  pit(b, 1, 1, b.w - 2, b.h - 3, '#0f0f10', r);
-  for (let j = 4; j < b.h - 3; j += 2) R(b, 2, j, b.w - 4, 1, '#151516');
-  if (dots) for (let i = 5; i < b.w - 2; i += 6) for (let j = 5; j < b.h - 3; j += 6) px(b, i, j, '#3d3d3f');
-}
+/** Holds a blank plate down. */
+function rivet(b: Buf, x: number, y: number): void { fill(b, x, y, 3, 3, 2.8); fill(b, x, y, 2, 2, 6.5); dot(b, x, y, 9); dot(b, x + 2, y, 4.3); dot(b, x, y + 2, 4.3); }
+const glass = (b: Buf): void => recess(b, 0, 0, b.w, b.h, b.h < 12 ? 3 : 5, { floor: 0, wall: 1, lip: 5.5, glass: true });
 
-type State = 'up' | 'hot' | 'down' | 'on' | 'off';
-const near = (c: string, s: State): string => (s === 'hot' ? tone(c, '#ffffff', 0.1) : s === 'on' ? tone(c, '#000000', 0.34) : s === 'off' ? '#363637' : c), pushed = (s: State): boolean => s === 'down' || s === 'on';
-const draws: Record<string, (b: Buf, s: State) => void> = {
-  key: (b, s) => hard(b, near(KEY, s), pushed(s)),
-  flat: (b, s) => hard(b, near(KEY, s), pushed(s), false),
-  main: (b, s) => { hard(b, near(LIGHT, s), pushed(s), false); if (s !== 'down') strip(b, s !== 'off'); },
-  blank: (b) => { hard(b, '#3d3d3e', false, false); for (const x of [6, b.w - 9]) { R(b, x, 6, 3, 3, INK); px(b, x + 1, 7, RIM); } },
-  shot: (b, s) => { R(b, 0, 0, b.w, b.h, s === 'hot' ? MARK : s === 'down' ? LIT : RIM); R(b, 1, 1, b.w - 2, b.h - 2, INK); },
-  drop: (b) => { glass(b, false, 0); const x = b.w - 12, y = (b.h >> 1) - 2; R(b, b.w - 14, 3, 1, b.h - 6, INK); R(b, b.w - 13, 3, 11, b.h - 6, KEY); R(b, b.w - 13, 3, 11, 1, G[5]); for (let j = 0; j < 3; j++) R(b, x + 2 + j, y + j, 5 - 2 * j, 1, G[7]); },
-  screen: (b) => glass(b), graph: (b) => glass(b, true), tray: (b) => pit(b, 1, 1, b.w - 2, b.h - 3, '#262627'), bay: (b) => { R(b, 0, 0, b.w, b.h - 1, INK); R(b, 0, b.h - 1, b.w, 1, RIM); },
+type State = 'up' | 'hot' | 'down' | 'on' | 'off' | 'stuck';
+const dull = (s: State): boolean => s === 'off' || s === 'stuck'; // greyed out
+/** Four keys in a row get different marks, and two of the four have almost none. `v` is the key's place in its row. */
+const look = (s: State, r: Corners, v = 0): Parameters<typeof keycap>[1] => ({ r, wear: [v * 7 + 3, [1, 0, 2, 1][v]!, true], g: s === 'hot' ? 7.4 : dull(s) ? 5 : s === 'on' ? 5.4 : 6.8, rim: dull(s) ? 1.2 : 2.4, sink: s === 'stuck' ? 1 : undefined, down: s === 'down' || s === 'on' });
+const draws: Record<string, (b: Buf, s: State, r: Corners, v: number) => void> = {
+  flat: (b, s, r, v) => keycap(b, look(s, r, v)),
+  pad: (b, s, r, v) => keycap(b, { ...look(s, r, v), front: b.h < 20 ? 3 : 4 }),
+  // The key that is always ready, with a light along its front
+  main: (b, s, r, v) => { keycap(b, { ...look(s, r, v), front: b.h < 30 ? 3 : 5, ...(dull(s) ? {} : { g: s === 'hot' ? 10 : 9, rim: 2 }) }); if (!dull(s)) { fill(b, 4, b.h - 3, b.w - 8, 1, ORANGE); if (s !== 'down') fill(b, 5, b.h - 3, 4, 1, HOT); } },
+  // Nothing to change here: it gives a little, and stops
+  lock: (b, s, r, v) => {
+    const d = s === 'down' ? 1 : 0, front = b.h < 20 ? 3 : 4;
+    keycap(b, { r, g: 4.3, rim: 1.3, front, sink: d, wear: [v * 5 + 2, 1, true] });
+    if (b.h > 20) for (const x of [4, b.w - 7]) for (const y of [4 + d, b.h - front - 7 + d]) rivet(b, x, y);
+  },
+  // A preset: a plate that holds the picture and its name
+  card: (b, s, r, v) => keycap(b, { ...look(s, r, v), g: s === 'hot' ? 7.2 : s === 'down' ? 5.4 : 6.4, front: 3 }),
+  shot: (b, s) => recess(b, 0, 0, b.w, b.h, 2, { floor: 0, wall: s === 'hot' ? 9 : 1, lip: s === 'hot' ? 10 : 5 }),
+  drop: (b) => { glass(b); const k = buffer(12, b.h - 2); keycap(k, { r: [2, 4, 4, 2], front: 2 }); for (let j = 0; j < k.h; j++) for (let i = 0; i < 12; i++) { const v = k.d[j * 12 + i]!; if (v >>> 24 === 255) b.d[(j + 1) * b.w + b.w - 13 + i] = v; } const y = (b.h >> 1) - 2; for (let j = 0; j < 3; j++) fill(b, b.w - 9 + j, y + j, 5 - 2 * j, 1, 11); },
+  screen: (b) => glass(b),
+  graph: (b) => { glass(b); for (let i = 5; i < b.w - 2; i += 5) for (let j = 5; j < b.h - 2; j += 5) dot(b, i, j, 2.6); },
+  tray: (b) => recess(b, 0, 0, b.w, b.h, 4, { floor: 1.5, wall: 0.8, lip: 3.6 }),
   segments: (b, s) => segments(b, s === 'on'),
+  // The sign, on its rods: a thick rounded block around a dark well
+  sign: (b) => { block(b, 0, 0, b.w, b.h, 7, { front: 6, wear: [b.w * 3 + b.h, 5] }); recess(b, 4, 4, b.w - 8, b.h - 14, 5); },
 };
-const STATES: Record<string, State[]> = { segments: ['up', 'on'], key: ['up', 'hot', 'down', 'off'], flat: ['up', 'hot', 'down', 'on', 'off'], main: ['up', 'hot', 'down', 'off'], shot: ['up', 'hot', 'down'] };
-export type Skin = 'key' | 'flat' | 'bay' | 'main' | 'blank' | 'shot' | 'screen' | 'graph' | 'tray' | 'segments' | 'drop';
+const STATES: Record<string, State[]> = { segments: ['up', 'on'], pad: ['up', 'hot', 'down', 'on', 'off', 'stuck'], flat: ['up', 'hot', 'down', 'on', 'off', 'stuck'], main: ['up', 'hot', 'down', 'off', 'stuck'], card: ['up', 'hot', 'down'], shot: ['up'], lock: ['up', 'down'] };
+export type Skin = 'card' | 'flat' | 'pad' | 'main' | 'lock' | 'shot' | 'screen' | 'graph' | 'tray' | 'segments' | 'drop' | 'sign';
 
 // ------------------------------------------------------------------ icons
-const ICONS: Record<string, string> = {
+// One letter is one art pixel: # is the shape, o is its one darker tone, and a dot shows the key behind.
+const SMALL: Record<string, string> = {
   undo: '..#..../.##..../######./.##...#/..#...#/......#/..####.', redo: '....#../....##./.######/#...##./#...#../#....../.####..',
-  link: '...###./..#...#/.#.#..#/#.#.#.#/#..#.#./#...#../.###...', save: '...#.../...#.../.#.#.#./..###../...#.../#.....#/#######',
-  pause: '.##.##./.##.##./.##.##./.##.##./.##.##./.##.##./.##.##.', play: '.#...../.###.../.#####./.######/.#####./.###.../.#.....',
-  planet: '..###../.#ooo#./#oo##o#/#o##oo#/#ooo#o#/.#ooo#./..###..', nebula: '......./..##.../.#..##./#.....#/#.....#/.#####./.......',
-  rings: '..###../.#...##/##..##./#.##..#/.##..##/##...#./..###..', light: '#..#..#/.#...#./..###../#.###.#/..###../.#...#./#..#..#',
-  hole: '..###../.#...#./#..o..#/#.o.o.#/#..o..#/.#...#./..###..', moons: '.###.../#ooo#../#ooo#../#ooo#.#/.###.##/....##./...#...',
-  sats: '##....#/##.#.#./..###../.#####./..###../.#.#.##/#....##', eye: '......./..###../.#...#./#..#..#/.#...#./..###../.......',
-  stow: '.....##/..#..##/..##.##/#######/..##.##/..#..##/.....##', dice: '#######/#.....#/#.#.#.#/#..#..#/#.#.#.#/#.....#/#######',
-  style: '....##./...####/..####./.####../.###.../#.#..../##.....', camera: '..##.../#######/#..#..#/#.#o#.#/#..#..#/#######/.......',
-  canvas: '##...##/#.....#/......./...#.../......./#.....#/##...##', presets: '###.###/#.#.#.#/###.###/......./###.###/#.#.#.#/###.###',
-  maths: '..####./.#...../.#...../###..#./.#..#.#/.#...#./#...#.#', ground: '......./...#.../..###../..####./.######/#######/.......',
-  galaxy: '..###../.#...../#..##../#.#o#.#/..##..#/.....#./..###..', cluster: '#....#./...#.../.#...##/....###/.#...#./#..#.../.....#.',
-  stars: '...#.../...#.../..###../#######/..###../...#.../...#...', motion: '..####./.#....#/#......#/#...###/#....#./.#....#/..####.',
-  sound: '...#.../..##.#./####..#/####..#/####..#/..##.#./...#...', mute: '...#.../..##.../####.../####.../####.../..##.../...#...',
-  help: '.#####./#.....#/....##./...#.../...#.../......./...#...', list: '#.#####/......./#.#####/......./#.#####/......./#.#####',
-  flip: '#####../#...#../#.#####/#.#...#/#.#...#/###...#/..#####', close: '......./.#...#./..#.#../...#.../..#.#../.#...#./.......', center: '...#.../...#.../......./##.#.##/......./...#.../...#...',
+  link: '.....##/...oo##/##oo.../##...../##oo.../...oo##/.....##', save: '...#.../...#.../.#####./..###../...#.../#.....#/#######',
+  pause: '.##.##./.##.##./.##.##./.##.##./.##.##./.##.##./.##.##.', play: '##...../####.../######./#######/######./####.../##.....',
+  dice: '#######/#.###.#/#######/###.###/#######/#.###.#/#######', maths: '..##.../.#...../###..../.#.o.o./.#..o../.#.o.o./#......',
+  sound: '...#.../..##.o./####..o/####..o/####..o/..##.o./...#...', mute: '...#.../..##.../####o.o/####.o./####o.o/..##.../...#...',
+  help: '.####../##..##./....##./...##../..##.../......./..##...', flip: '.....#./#######/.....#./......./.#...../#######/.#.....',
+  close: '##...##/###.###/.#####./..###../.#####./###.###/##...##', center: '...#.../...#.../......./##.#.##/......./...#.../...#...',
+  next: '#...##./##..##./###.##./######./###.##./##..##./#...##.', camera: '..###../#######/##...##/##.o.##/##...##/#######/.......',
 };
 type Dot = (x: number, y: number, c?: string) => void;
 type Box = (x: number, y: number, w: number, h: number, c?: string) => void;
-type Disc = (cx: number, cy: number, r: number, c?: string, edge?: boolean) => void;
-const BIG: Record<string, string> = {}, N = 13;
-/** The keypad's icons, 13 by 13 dots. */
-function mk(name: string, f: (p: Dot, b: Box, d: Disc) => void): void {
-  const a = Array.from({ length: N }, () => Array<string>(N).fill('.'));
-  const p: Dot = (x, y, c = '#') => { if (x >= 0 && y >= 0 && x < N && y < N) a[y]![x] = c; };
-  const box: Box = (x, y, w, h, c) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) p(x + i, y + j, c); };
-  const disc: Disc = (cx, cy, r, c, edge) => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const q = Math.hypot(x - cx, y - cy); if (q <= r && (!edge || q > r - 1.05)) p(x, y, c); } };
-  f(p, box, disc); BIG[name] = a.map((r) => r.join('')).join('/');
+type Disc = (cx: number, cy: number, r: number, c?: string) => void;
+const LARGE: Record<string, string> = {};
+/** The keypad's icons, 11 by 11 dots unless told otherwise. */
+function mk(name: string, f: (p: Dot, b: Box, d: Disc) => void, n = 11): void {
+  const a = Array.from({ length: n }, () => Array<string>(n).fill('.'));
+  const p: Dot = (x, y, c = '#') => { if (x >= 0 && y >= 0 && x < n && y < n) a[y]![x] = c; };
+  f(p, (x, y, w, h, c) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) p(x + i, y + j, c); }, (cx, cy, r, c) => { for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (Math.hypot(x - cx, y - cy) <= r) p(x, y, c); });
+  LARGE[name] = a.map((r) => r.join('')).join('/');
 }
-mk('planet', (_p, b, d) => { d(6, 6, 6.3, 'o'); d(4.4, 4.4, 4.6, '.'); d(6, 6, 6.3, '#', true); b(4, 3, 2, 2); b(8, 6, 2, 2); b(4, 8, 2, 1); });
-mk('light', (p, b, d) => { d(6, 6, 2.9, '#'); b(6, 0, 1, 2); b(6, 11, 1, 2); b(0, 6, 2, 1); b(11, 6, 2, 1); for (const [x, y] of [[2, 2], [10, 2], [2, 10], [10, 10]] as const) { p(x, y); p(x + (x < 6 ? 1 : -1), y + (y < 6 ? 1 : -1)); } });
-mk('moons', (_p, b, d) => { d(5, 5, 5.2, 'o'); d(3.6, 3.6, 3.8, '.'); d(5, 5, 5.2, '#', true); b(10, 9, 2, 4); b(9, 10, 4, 2); });
-mk('sats', (p, b) => { b(0, 4, 4, 5); b(9, 4, 4, 5); p(1, 6, '.'); p(2, 6, '.'); p(10, 6, '.'); p(11, 6, '.'); b(4, 6, 5, 1); b(5, 3, 3, 7); b(6, 1, 1, 2); b(5, 0, 3, 1); b(6, 5, 1, 3, 'o'); });
-mk('rings', (p, b, d) => { d(6, 6, 4.2, '#'); for (let i = 0; i < 13; i++) { const y = 9 - Math.round((i * 6) / 12); p(i, y - 1, '.'); p(i, y, '#'); p(i, y + 1, '.'); } b(3, 4, 4, 1, 'o'); });
-mk('nebula', (p, b) => { b(4, 2, 4, 1); b(3, 3, 1, 2); b(8, 3, 1, 1); b(9, 4, 2, 1); b(11, 5, 1, 2); b(12, 7, 1, 2); b(1, 5, 2, 1); b(0, 6, 1, 3); b(1, 9, 11, 1); b(3, 7, 7, 1, 'o'); b(5, 5, 4, 1, 'o'); p(11, 0); p(2, 1); p(7, 12); p(3, 11); });
-mk('stars', (p, b) => { b(5, 1, 1, 9); b(1, 5, 9, 1); b(4, 4, 3, 3); b(11, 0, 1, 3); b(10, 1, 3, 1); b(10, 10, 3, 1); b(11, 9, 1, 3); p(1, 11); });
-mk('style', (p, b) => { for (let y = 1; y < 12; y++) for (let x = 1; x < 12; x++) if (x < 4 || (x < 8 ? (x + y) & 1 : x & 1 && y & 1)) p(x, y); b(0, 0, 13, 1); b(0, 12, 13, 1); b(0, 0, 1, 13); b(12, 0, 1, 13); });
-mk('camera', (p, b, d) => { b(0, 3, 13, 1); b(0, 11, 13, 1); b(0, 3, 1, 9); b(12, 3, 1, 9); b(4, 1, 5, 2); d(6, 7, 2.9, '#', true); p(6, 7); b(10, 5, 1, 1); });
-mk('canvas', (_p, b) => { for (const x of [0, 12]) for (const y of [0, 12]) { b(x ? 9 : 0, y, 4, 1); b(x, y ? 9 : 0, 1, 4); } b(4, 4, 5, 5, 'o'); b(4, 4, 5, 1); b(4, 8, 5, 1); b(4, 4, 1, 5); b(8, 4, 1, 5); });
-mk('motion', (_p, b, d) => { d(6, 6, 5.6, '#', true); b(8, 0, 5, 6, '.'); b(8, 5, 5, 1); b(9, 4, 3, 1); b(10, 3, 1, 1); b(5, 5, 2, 2); });
-mk('presets', (_p, b) => { for (const [x, y, c] of [[0, 0, '#'], [7, 0, '.'], [0, 7, '.'], [7, 7, '.']] as const) { b(x, y, 6, 6); b(x + 1, y + 1, 4, 4, c); } b(9, 2, 2, 2, 'o'); b(2, 9, 2, 2, 'o'); b(9, 9, 2, 2, 'o'); });
-mk('ground', (p, b) => { for (let i = 0; i < 6; i++) b(8 - i, 3 + i, 1 + i * 2 - Math.max(0, i - 3), 1, i < 2 ? '#' : 'o'); for (let i = 0; i < 6; i++) p(8 - i, 3 + i); for (let i = 0; i < 5; i++) p(8 + i, 3 + i); b(0, 9, 13, 1); b(0, 11, 13, 1); p(2, 6); p(1, 7); p(3, 7); p(0, 8); b(1, 1, 2, 2); });
-mk('hole', (_p, b, d) => { d(6, 6, 6.3, '#', true); d(6, 6, 4.4, 'o', true); d(6, 6, 2.9, '#', true); b(0, 6, 4, 1); b(9, 6, 4, 1); });
-mk('galaxy', (p, _b, d) => { d(6, 6, 1.6); for (let i = 0; i < 26; i++) { const a = i * 0.17, r = 2 + i * 0.17; for (const s of [0, Math.PI]) p(Math.round(6 + Math.cos(a + s) * r), Math.round(6 + Math.sin(a + s) * r), i > 18 ? 'o' : '#'); } });
-mk('cluster', (p, b) => { for (const [x, y, n] of [[1, 2, 2], [8, 1, 3], [5, 6, 2], [1, 9, 3], [10, 9, 2]] as const) b(x, y, n, n); for (const [x, y] of [[3, 3], [4, 5], [7, 5], [8, 4], [4, 8], [7, 8], [8, 9], [9, 10]] as const) p(x, y, 'o'); });
+mk('planet', (_p, _b, d) => { d(5, 5, 5.3, 'o'); d(4.2, 4.2, 4.2); });
+mk('light', (p, b, d) => { d(5, 5, 2.3); b(5, 0, 1, 2); b(5, 9, 1, 2); b(0, 5, 2, 1); b(9, 5, 2, 1); for (const x of [1, 9]) for (const y of [1, 9]) p(x, y, 'o'); });
+LARGE.rings = '.........##/...###.#..#/..#####...#/.#######.#./.######..#./.####..#.../#.#..###.../#...####.../#..#####.../.##.###..../...........';
+mk('nebula', (_p, b, d) => { d(4, 4, 2.6); d(7.4, 5, 2.2); b(0, 5, 11, 3); b(1, 8, 9, 1, 'o'); });
+mk('ringworld', (p, _b, d) => { for (let i = 0; i < 40; i++) { const a = (i / 40) * 2 * Math.PI, x = Math.round(5 + Math.cos(a) * 5), y = Math.round(5 + Math.sin(a) * 2.6); for (const e of [-1, 0, 1]) p(x, y + e, Math.sin(a) < -0.2 ? 'o' : '#'); } d(5, 5, 1.1); });
+mk('merger', (p, _b, d) => { for (let i = 0; i < 16; i++) { const a = i * 0.2, r = 2 + i * 0.22; p(Math.round(3 - Math.cos(a) * r * 0.9), Math.round(4 - Math.sin(a) * r * 0.8), 'o'); p(Math.round(7 + Math.cos(a) * r * 0.9), Math.round(6 + Math.sin(a) * r * 0.8), 'o'); } d(3, 4, 1.9); d(7.4, 6.6, 1.6); });
+mk('wormhole', (_p, b, d) => { d(5, 5, 5.3); d(5, 5, 3.9, '.'); d(5, 5, 2.9, 'o'); d(5, 5, 1.6, '.'); b(5, 5, 1, 1); });
+mk('comet', (_p, b, d) => { for (let i = 0; i < 7; i++) { b(4 + i, 5 - i, 1, 2, 'o'); b(5 + i, 6 - i, 1, 2); b(6 + i, 8 - i, 1, 1, 'o'); } d(3, 7.6, 2.7); });
+mk('pulsar', (p, _b, d) => { for (let i = 0; i < 5; i++) for (const s of [0, 1]) for (let j = 0; j <= (i < 3 ? 1 : 0); j++) for (const [x, y] of [[10 - i, i + j], [10 - i - j, i]] as const) p(s ? 10 - x : x, s ? 10 - y : y, 'o'); d(5, 5, 2.4); });
+mk('remnant', (p, b, d) => { d(5, 5, 5.3, 'o'); d(5, 5, 4.6); d(5, 5, 2.9, '.'); for (const [x, y] of [[2, 1], [9, 3], [8, 9], [1, 7]] as const) p(x, y, '.'); for (const [x, y] of [[3, 4], [7, 6], [5, 2]] as const) p(x, y, 'o'); b(5, 5, 1, 1); });
+mk('stars', (_p, b) => { b(4, 1, 1, 9); b(0, 5, 9, 1); b(3, 4, 3, 3); b(9, 0, 1, 3, 'o'); b(8, 1, 3, 1, 'o'); });
+mk('style', (_p, b) => { for (let i = 0; i < 5; i++) b(9 - i, i, 2, 1, 'o'); b(3, 5, 3, 1); b(2, 6, 4, 2); b(1, 8, 4, 1); b(0, 9, 3, 1); });
+mk('camera', (_p, b, d) => { b(3, 1, 5, 1); b(0, 2, 11, 8); d(5, 6, 2.6, '.'); d(5, 6, 1.5, 'o'); });
+mk('photo', (p, b, d) => { b(5, 2, 7, 1); b(4, 3, 9, 1); b(0, 4, 17, 11); for (const x of [0, 16]) for (const y of [4, 14]) p(x, y, '.'); d(8, 9, 4.2, '.'); d(8, 9, 3, 'o'); b(13, 6, 2, 1, 'o'); }, 17);
+LARGE.motion = '...#####..#/..##...##.#/.##.....###/##.....####/#........../#........../#.........#/##.......##/.##.....##./..##...##../...#####...';
+mk('presets', (_p, b) => { b(0, 0, 5, 5); b(6, 0, 5, 5); b(0, 6, 5, 5); b(6, 6, 5, 5, 'o'); });
+mk('today', (p, b) => { p(2, 0); p(8, 0); b(0, 1, 11, 3); b(0, 4, 11, 7, 'o'); b(6, 7, 3, 2); });
+mk('dice', (p, b) => { b(0, 0, 11, 11); for (const x of [0, 10]) for (const y of [0, 10]) p(x, y, '.'); for (const x of [2, 7]) for (const y of [2, 7]) b(x, y, 2, 2, '.'); });
+mk('ground', (_p, b) => { for (let i = 0; i < 4; i++) b(2 - i, 5 + i, 1 + 2 * i, 1, 'o'); for (let i = 0; i < 8; i++) b(6 - i + (i > 5 ? 1 : 0), 1 + i, 1 + 2 * i, 1); b(0, 9, 11, 1); });
+mk('hole', (_p, b, d) => { d(5, 5, 4.4); d(5, 5, 2.9, '.'); b(0, 6, 11, 1, 'o'); });
+mk('galaxy', (p, _b, d) => { for (let i = 0; i < 30; i++) for (const s of [0, Math.PI]) { const a = i * 0.11 + s, r = 2.4 + i * 0.1; p(Math.round(5 + Math.cos(a) * r), Math.round(5 + Math.sin(a) * r), i > 17 ? 'o' : '#'); } d(5, 5, 1.5); });
+mk('cluster', (p, _b, d) => { const at = [[2, 2], [9, 1], [5, 5], [1, 9], [9, 8]] as const; for (const [x, y] of at) for (let i = 0; i <= 6; i++) p(Math.round(5 + ((x - 5) * i) / 6), Math.round(5 + ((y - 5) * i) / 6), 'o'); for (const [x, y] of at) d(x, y, 1.1); });
+mk('note', (_p, b) => { b(3, 0, 7, 2); b(3, 2, 1, 7); b(9, 2, 1, 6); b(1, 8, 3, 2); b(7, 7, 3, 2); });
+LARGE.eye = '.........../.........../...#####.../.###...###./###.ooo.###/##..ooo..##/###.ooo.###/.###...###./...#####.../.........../...........';
+mk('card', (_p, b) => { b(4, 0, 3, 2, 'o'); b(0, 2, 11, 8); b(2, 4, 3, 4, '.'); b(6, 4, 3, 1, '.'); b(6, 6, 3, 1, '.'); });
+// The cat is cut out of the disc
+mk('github', (p, b, d) => { d(6, 6, 6.3); p(3, 2, '.'); p(9, 2, '.'); b(3, 3, 2, 1, '.'); b(8, 3, 2, 1, '.'); b(3, 4, 7, 1, '.'); b(2, 5, 9, 2, '.'); b(3, 7, 7, 1, '.'); b(5, 8, 3, 5, '.'); }, 13);
 
-/** An icon as an inline SVG that follows the text colour. `big` picks the 13-dot set. */
-export function icon(name: string, big = false): SVGSVGElement {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), n = big ? N : 7, rows = (big ? BIG : ICONS)[name]!.split('/');
-  svg.setAttribute('viewBox', `0 0 ${n} ${n}`); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', big ? 'icon big' : 'icon'); svg.setAttribute('shape-rendering', 'crispEdges');
-  const path = (ch: string): string => rows.flatMap((r, y) => [...r.slice(0, n)].map((c, x) => (c === ch ? `M${x} ${y}h1v1h-1z` : ''))).join('');
-  svg.innerHTML = `<path fill="currentColor" d="${path('#')}"/><path fill="currentColor" opacity=".42" d="${path('o')}"/>`;
+/** An icon as an inline SVG in the text's colour: 7 dots wide, or 11 to 13 when `large`, or 17 for the photo key. */
+export function icon(name: string, large = false): SVGSVGElement {
+  const rows = (large ? LARGE : SMALL)[name]!.split('/'), n = rows.length;
+  const path = (c: string): string => rows.flatMap((r, y) => [...r].map((q, x) => (q === c ? `M${x} ${y}h1v1h-1z` : ''))).join('');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.style.width = svg.style.height = `${n * ART}px`;
+  svg.setAttribute('viewBox', `0 0 ${n} ${n}`); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', !large ? 'icon' : n > 13 ? 'icon huge' : 'icon big'); svg.setAttribute('shape-rendering', 'crispEdges');
+  // Icons are cut into the key, so the edge above each hole catches the light, just as the lower edge of a raised key does
+  const cut = (x: number, y: number): boolean => (rows[y]?.[x] ?? '.') !== '.', lip = rows.flatMap((_, y) => Array.from({ length: n }, (_, x) => (cut(x, y) && !cut(x, y - 1) ? `M${x} ${y - 1}h1v1h-1z` : ''))).join('');
+  svg.innerHTML = `<path class="lip" d="${lip}"/><path fill="currentColor" d="${path('#')}"/><path class="second" d="${path('o')}"/>`;
   return svg;
 }
 
@@ -200,22 +150,50 @@ export function paintTo(c: HTMLCanvasElement, b: Buf): void {
   c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(b.d.buffer), b.w, b.h), 0, 0);
 }
 const toURL = (b: Buf): string => { paintTo(scratch, b); return `url(${scratch.toDataURL()})`; };
+const big = document.createElement('canvas');
+/** The same at full size, for a box that is not a whole number of dots: the right and bottom halves line up with its far edges. */
+function fitted(b: Buf, W: number, H: number): string {
+  paintTo(scratch, b); big.width = W; big.height = H;
+  const g = big.getContext('2d')!, hw = b.w >> 1, hh = b.h >> 1; g.imageSmoothingEnabled = false;
+  for (const [sy, sh, y] of [[0, hh, 0], [hh, b.h - hh, H - (b.h - hh) * ART]] as const) for (const [sx, sw, x] of [[0, hw, 0], [hw, b.w - hw, W - (b.w - hw) * ART]] as const) { g.clearRect(x, y, sw * ART, sh * ART); g.drawImage(scratch, sx, sy, sw, sh, x, y, sw * ART, sh * ART); }
+  return `url(${big.toDataURL()})`;
+}
 const sprites = new Map<string, string>();
-function sprite(kind: Skin, w: number, h: number, s: State): string {
-  const id = `${kind}|${w}|${h}|${s}`;
+function sprite(kind: Skin, W: number, H: number, s: State, r: Corners, v: number): string {
+  const id = `${kind}|${W}|${H}|${s}|${r}|${v}`;
   let u = sprites.get(id);
   if (!u) {
     if (sprites.size > 900) sprites.clear();
-    const b = buffer(w, h); draws[kind]!(b, s); u = toURL(b); sprites.set(id, u);
+    const row = kind === 'segments', b = buffer(row ? dots(W) : Math.ceil(W / ART), Math.ceil(H / ART));
+    draws[kind]!(b, s, r, v); u = row ? toURL(b) : fitted(b, W, H); sprites.set(id, u);
   }
   return u;
 }
+const ROUND = 4, TIGHT = 2;
+/** In a group, only the corners at the outside are round. The ones between two keys are nearly square. */
+function corners(el: HTMLElement): Corners {
+  const box = el.parentElement;
+  if (!box || !('group' in box.dataset)) return [ROUND, ROUND, ROUND, ROUND];
+  const x0 = el.offsetLeft, y0 = el.offsetTop, x1 = x0 + el.offsetWidth, y1 = y0 + el.offsetHeight;
+  let l = false, r = false, t = false, b = false;
+  for (const q of box.children as Iterable<Element> as Iterable<HTMLElement>) {
+    if (q === el || !q.offsetWidth) continue;
+    const a0 = q.offsetLeft, b0 = q.offsetTop, a1 = a0 + q.offsetWidth, b1 = b0 + q.offsetHeight, row = b0 < y1 - 8 && b1 > y0 + 8, col = a0 < x1 - 8 && a1 > x0 + 8;
+    if (row) { if (a0 < x0) l = true; else r = true; }
+    if (col) { if (b0 < y0) t = true; else b = true; }
+  }
+  const c = (p: boolean, q: boolean): number => (p || q ? TIGHT : ROUND);
+  return [c(l, t), c(r, t), c(r, b), c(l, b)];
+}
 const watch = new ResizeObserver((list) => {
   for (const { target } of list) {
-    const el = target as HTMLElement, kind = el.dataset.skin as Skin, w = Math.round(el.offsetWidth / ART), h = Math.round(el.offsetHeight / ART);
-    if (w < 8 || h < 6) continue;
-    for (const s of STATES[kind] ?? (['up'] as State[])) el.style.setProperty(`--${s}`, sprite(kind, w, h, s));
-    el.style.backgroundSize = `${w * ART}px ${h * ART}px`;
+    const el = target as HTMLElement, kind = el.dataset.skin as Skin, W = el.offsetWidth, H = el.offsetHeight;
+    if (W < 16 || H < 12) continue;
+    const r = corners(el);
+    let v = 0; if (el.tagName === 'BUTTON') for (let q = el.previousElementSibling; q; q = q.previousElementSibling) v++;
+    v &= 3;
+    for (const s of STATES[kind] ?? (['up'] as State[])) el.style.setProperty(`--${s}`, sprite(kind, W, H, s, r, v));
+    el.style.backgroundSize = kind === 'segments' ? `${dots(W) * ART}px ${Math.ceil(H / ART) * ART}px` : `${W}px ${H}px`;
   }
 });
 /** Draws metal behind an element and keeps it fitted. The pressed and hover looks are plain CSS. */
@@ -226,75 +204,95 @@ export function unskin(root: Element): void { for (const el of root.querySelecto
 /** Fixed sprites, as CSS variables. */
 export function installSprites(): void {
   const st = document.documentElement.style, put = (k: string, b: Buf): void => st.setProperty(k, toURL(b));
+  RAMP.forEach((c, i) => st.setProperty(`--g${i}`, c));
   put('--rocker-off', rocker(false)); put('--rocker-on', rocker(true));
-  for (const hot of [false, true]) { const x = hot ? '-hot' : ''; put(`--thumb${x}`, cap(11, 17, hot, true)); put(`--cap${x}`, cap(13, 17, hot, false)); put(`--needle${x}`, cap(13, 19, hot, true)); }
+  for (const [k, c] of [['on', ORANGE], ['off', null], ['bad', RED]] as const) { const b = buffer(5, 5), s = buffer(5, 4); lamp(b, 0, 0, c); put(`--lamp-${k}`, b); fill(s, 0, 0, 5, 4, 1.4); fill(s, 1, 1, 3, 2, c ?? 3); fill(s, 1, 1, 1, 1, c ? HOT : 4.5); put(`--led-${k}`, s); }
+  for (const hot of [false, true]) { const x = hot ? '-hot' : ''; put(`--thumb${x}`, cap(9, 11, hot, true)); put(`--cap${x}`, cap(11, 8, hot, false)); }
+  // A rod with a clamp at each end
+  const rod = buffer(9, 8);
+  [5, 8, 9.5, 6, 3].forEach((c, i) => fill(rod, 2 + i, 0, 1, 8, c)); for (const y of [0, 5]) block(rod, 0, y, 9, 3, 1, { g: 5, dull: true });
+  put('--rod', rod);
   // A fader's groove, with marks on both sides. The lit marks are a second picture, shown up to the value
   for (const on of [false, true]) {
-    const m = buffer(33, 48);
-    for (let i = 0; i < 12; i++) { const y = 6 + i * 3, l = i % 11 ? 4 : 7, c = on ? (i % 11 ? LIT : LIT_TOP) : i % 11 ? '#6a6a6b' : MARK; R(m, 11 - l, y, l, 1, c); R(m, 22, y, l, 1, c); }
-    if (!on) { R(m, 15, 1, 3, 46, '#070708'); R(m, 18, 2, 1, 45, RIM); }
+    const m = buffer(22, 32);
+    for (let i = 0; i < 13; i++) { const y = 4 + i * 2, l = i % 6 ? 2 : 4, c = on ? (i % 6 ? ORANGE : HOT) : i % 6 ? 5 : 8; fill(m, 6 - l, y, l, 1, c); fill(m, 16, y, l, 1, c); }
+    if (on) fill(m, 10, 4, 2, 28, ORANGE); else { fill(m, 9, 0, 4, 32, 0); fill(m, 12, 0, 1, 32, 4); }
     put(on ? '--slot-on' : '--slot', m);
   }
 }
 
 // --------------------------------------------------------------- the console
 export interface Box2 { kind: string; x: number; y: number; w: number; h: number }
-/** Darkens what is already drawn: the shadow of something in front. */
-const shade = (b: Buf, x: number, y: number, w: number, h: number, k: number): void => {
-  for (let j = Math.max(0, y); j < Math.min(b.h, y + h); j++) for (let i = Math.max(0, x); i < Math.min(b.w, x + w); i++) {
-    const p = j * b.w + i, v = b.d[p]!, f = (n: number): number => Math.round(((v >>> n) & 255) * (1 - k)) << n;
-    if (v) b.d[p] = (0xff000000 | f(16) | f(8) | f(0)) >>> 0;
-  }
-};
-/** The scale panel: a groove with marks on both sides. The names and marks are lit from behind by the page. */
-function scalePanel(b: Buf, q: Box2): void {
-  const y = q.y + 21, x0 = q.x + 24;
-  form(b, [[q.x, q.y, q.w, q.h]], '#2e2e2f', { r: 1 });
-  for (let i = 0; i <= 60; i++) { const x = x0 + Math.round((i * 252) / 60), big = i % 10 === 0, l = big ? 6 : i % 5 ? 3 : 4, c = big ? MARK : '#6a6a6b'; R(b, x, y - 2 - l, 1, l, c); R(b, x, y + 5, 1, l, c); }
-  R(b, x0 - 8, y, 269, 3, '#070708'); R(b, x0 - 8, y + 3, 269, 1, RIM);
+const DEEP = 9; // how far the front of a unit reaches below its top
+/** The scale: a black screen with a slider across it. The long marks below sit between the ones above. The page adds the names and the lit mark. */
+function scaleScreen(b: Buf, q: Box2): void {
+  const y = q.y + 13, x0 = q.x + 12, span = q.w - 31, n = span < 120 ? 24 : 48, step = n / 6;
+  recess(b, q.x, q.y, q.w, q.h, 5, { floor: 0, wall: 1, glass: true });
+  for (let i = 0; i <= n; i++) { const x = x0 + Math.round((i * span) / n), at = i % step; if (at) fill(b, x, y - 3, 1, 2, 4); else fill(b, x, y - 4, 1, 3, 8); if (at !== step / 2) fill(b, x, y + 3, 1, 2, 4); else fill(b, x, y + 3, 1, 3, 8); }
+  fill(b, x0 - 4, y, span + 9, 1, 2.5); fill(b, x0 - 4, y + 1, span + 9, 1, 5);
 }
-/** The console, drawn around the boxes the page has laid out. The scale and the keypad stand in front; info and controls are plain wings behind them. */
+/** The console, drawn around the boxes the page has laid out: thick units joined by pipes, and panels that rise behind them. On small windows it is one block. */
 export function consoleMetal(w: number, h: number, mode: string, boxes: Box2[]): Buf {
-  const b = buffer(w, h), get = (k: string): Box2 | undefined => boxes.find((q) => q.kind === k), low = h + 20;
-  const dial = get('dial'), pad = get('keypad'), ctl = get('controls');
-  if (pad) {
-    const top = (dial ?? pad).y - 7, x = Math.max(1, pad.x - 8), W = Math.min(w - 1, pad.x + pad.w + 8) - x, tall = mode === 'narrow' ? pad.y + pad.h + 7 - top : low;
-    if (mode === 'wide' && ctl) {
-      const y = ctl.y - 9;
-      form(b, [[2, y, x + 6, low]], SHELL); form(b, [[x + W - 6, y, w - x - W + 4, low]], SHELL);
-      for (const [k, n] of [[0.4, 3], [0.25, 6], [0.2, 10]] as const) { shade(b, x - n, y, n, low, k); shade(b, x + W, y, n, low, k); }
-    } else { form(b, [[1, mode === 'mid' ? 5 : 1, w - 2, low]], SHELL); shade(b, x + W, 0, 6, low, 0.35); }
-    form(b, [[x, top, W, tall]], FRAME, { seam: mode === 'narrow' ? 0 : 4 });
-  } else form(b, [[1, 1, w - 2, low]], SHELL, { seam: 6 });
-  for (const q of boxes) {
-    if (q.kind === 'plate') plate(b, q.x, q.y, q.w, q.h);
-    else if (q.kind === 'dial') scalePanel(b, q);
-    else if (q.kind === 'keypad' || q.kind === 'bay') { R(b, q.x - 1, q.y - 1, q.w + 2, q.h + 2, INK); R(b, q.x - 1, q.y + q.h + 1, q.w + 2, 1, q.kind === 'bay' ? RIM : '#a5a5a6'); }
+  const b = buffer(w, h), get = (k: string): Box2 | undefined => boxes.find((q) => q.kind === k), [info, ctl, pad] = (['info', 'controls', 'keypad'] as const).map(get), dial = get('dial'), split = mode === 'wide' || mode === 'mid';
+  if (!split) block(b, 0, 0, w, h + 3, 7, { front: w < 213 ? 6 : DEEP, wear: [w, 12] }); // thinner on phones, where height is scarce
+  else {
+    const riser = (q: Box2, seat: Box2): void => { shadow(b, q.x - 4, q.y - 4, q.w + 8, seat.y - q.y + 11, 8, 0.4); block(b, q.x - 4, q.y - 4, q.w + 8, seat.y - q.y + 15, 8, { g: 4.5, wear: [q.w, 5] }); };
+    if (dial && ctl) riser(dial, ctl);
+    if (mode === 'mid' && info && pad) riser(info, pad);
+    const row = (mode === 'wide' ? [info, ctl, pad] : [ctl, pad]).filter((q): q is Box2 => !!q);
+    row.forEach((q, i) => { const next = row[i + 1]; if (next) for (const y of [11, 30, 49]) pipe(b, q.x + q.w - 1, next.y + y, next.x - q.x - q.w + 2); });
+    for (const q of row) { shadow(b, q.x, q.y + 2, q.w, q.h + DEEP - 2, 7, 0.45); block(b, q.x, q.y, q.w, q.h + DEEP, 7, { front: DEEP, wear: [q.kind.length * 13 + 4, Math.round(q.w / 16)] }); }
   }
+  for (const q of boxes) if (q.kind === 'dial') scaleScreen(b, q); else if (q.kind === 'well') recess(b, q.x, q.y, q.w, q.h, 5, { wall: 1.5 }); else if (q.kind === 'plate') recess(b, q.x, q.y, q.w, q.h, 5, { floor: 2.4, wall: 1.5 });
+  return b;
+}
+/** The face of an ID card: a metal plate with a window for the picture, a strip under it, and a screen for the text. */
+export function cardMetal(w: number, h: number, pic: Rect, strip: Rect, text: Rect): Buf {
+  const b = buffer(w, h), x = pic[0] + pic[2] + 1;
+  fill(b, 0, 0, w, h, 0); block(b, 1, 1, w - 2, h - 2, 7, { front: 3, wear: [77, 9] });
+  for (const [r, round] of [[pic, 6], [strip, 6], [text, 6]] as const) recess(b, r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2, round, { floor: 0, wall: 1, lip: 8, glass: r !== pic });
+  // The bridge between the two halves carries the fittings
+  lamp(b, x, strip[1] - 1, ORANGE); lamp(b, x, strip[1] + 5, null); for (let i = 0; i < 9; i++) { fill(b, x, pic[1] + 34 + i * 4, 6, 1, 1); fill(b, x + 1, pic[1] + 35 + i * 4, 6, 1, 7); }
   return b;
 }
 
 // ------------------------------------------------- the case and its lift
-export const HEAD = 33;
+/** The top bar: its face, then its front, with the slot the sheet comes out of. */
+export const FACE = 26, HEAD = FACE + 11;
 const canvasOf = (b: Buf): HTMLCanvasElement => { const c = document.createElement('canvas'); paintTo(c, b); return c; };
-export interface CaseParts { top: HTMLCanvasElement; bottom: HTMLCanvasElement; middle: HTMLCanvasElement; lip: HTMLCanvasElement; sill: HTMLCanvasElement }
-/** The settings panel in parts: two caps, and a middle that shows as much as it is open. */
-export function caseParts(W: number, H: number): CaseParts {
-  const top = buffer(W, HEAD + 1), bottom = buffer(W, 26), middle = buffer(W, H), lip = buffer(W, 3), sill = buffer(W, 2), c = Math.max(0, (W - 238) >> 1);
-  form(top, [[0, 7, W, 26], [8, 0, 138, 33]], FRAME); pit(top, 16, 7, 122, 20, '#0f0f10'); grille(top, 150, 15, Math.max(2, Math.min(8, Math.floor((W - 220) / 4))), 3); R(top, 0, HEAD, W, 1, INK);
-  form(bottom, [[0, 0, W, 15], [30, 0, W - 60, 24]], FRAME); stud(bottom, 11, 7); stud(bottom, W - 12, 7); print(bottom, 42 + c, 9); grille(bottom, 96 + c, 8, 7, 3); if (W > 220) slots(bottom, 162 + c, 7, 5, 11);
-  form(middle, [[3, -20, W - 6, H + 40]], SHELL); R(middle, 11, 0, W - 22, H, '#2b2b2c'); R(middle, 10, 0, 1, H, INK); R(middle, W - 11, 0, 1, H, INK); R(middle, W - 10, 0, 1, H, RIM);
-  for (let y = 9; y < H; y += 26) for (const x of [5, W - 9]) rr(middle, x, y, 3, 9, 1, INK);
-  R(lip, 11, 0, W - 22, 3, '#0f0f10'); R(sill, 11, 0, W - 22, 1, '#0f0f10'); R(sill, 11, 1, W - 22, 1, RIM);
-  return { top: canvasOf(top), bottom: canvasOf(bottom), middle: canvasOf(middle), lip: canvasOf(lip), sill: canvasOf(sill) };
+/** The bottom bar: how far its middle rises above it, how tall its face is, and where the raised part starts and ends. */
+export const RAISED = 9, BASE = 16, /* .foot in style.css sits 2 dots inside this */ inset = (W: number): number => (W > 150 ? 21 : 13);
+export interface CaseParts { top: HTMLCanvasElement; bottom: HTMLCanvasElement; middle: HTMLCanvasElement }
+/** The settings panel in parts: two solid bars, and a sheet with free sides that rolls out between them. Without `tabs`, the bottom bar has a grille where they would be. */
+export function caseParts(W: number, H: number, tabs: boolean): CaseParts {
+  // The bottom bar is as thick as the console below it
+  const deep = W > 150 ? DEEP : 6, top = buffer(W, HEAD), bottom = buffer(W, RAISED + BASE + deep), middle = buffer(W, H), S = 6, at = inset(W), w = W - 2 * at;
+  // The sheet has a row of holes along each side, where the bars grip it. `from` keeps them in step across two pictures
+  const sheet = (b: Buf, y0: number, from: number): void => {
+    for (let y = y0; y < b.h; y++) for (let x = S; x < W - S; x++) dot(b, x, y, 2.7 + finish(x, y - from)); fill(b, S, y0, 1, b.h - y0, 5); fill(b, W - S - 1, y0, 1, b.h - y0, 1.5);
+    for (let y = y0; y < b.h; y++) { const k = (((y - from) % 9) + 9) % 9; if (k < 4) for (const x of [S + 2, W - S - 4]) fill(b, x, y, 2, 1, k < 3 ? 0 : 4.4); }
+  };
+  block(top, 0, 0, W, HEAD, [-10, -10, -2, -2], { front: 11, wear: [31, 7] });
+  recess(top, 8, 6, Math.min(88, W - 53), 14, [5, 5, 9, 5], { floor: 0, wall: 1, glass: true });
+  if (W > 150) { const n = Math.min(8, Math.floor((W - 148) / 3)); vent(top, 103, 10, n - 1, 6); vent(top, 103 + 3 * (n - 1), 12, 1, 2); }
+  // The slot, cut into the front. The sheet comes out of it and hangs over the rest of the front
+  const slot = FACE + 3; fill(top, S - 2, slot, W - 2 * S + 4, 2, 0); for (const x of [S - 2, W - S]) { fill(top, x, slot, 2, 6, 0); fill(top, x, slot + 6, 2, 1, 4.4); }
+  fill(top, S - 2, slot - 1, W - 2 * S + 4, 1, 1.2);
+  sheet(top, slot + 2, HEAD + 4); [0.6, 0.34, 0.15].forEach((v, j) => fill(top, S, slot + 2 + j, W - 2 * S, 1, 0, v));
+  // The bottom bar stays put while the top one moves, so the tabs are down here. They sit across its top edge, where it bulges, all in one piece
+  shadow(bottom, at + 2, 2, w - 4, RAISED, 5, 0.35); block(bottom, 0, RAISED, W, BASE + deep, [-2, -2, -9, -9], { front: deep, wear: [58, 7], joint: [at, 0, w, RAISED + 4, [-5, -5, 0, 0]] });
+  for (const x of [at > 13 ? 8 : 4, W - (at > 13 ? 14 : 10)]) screw(bottom, x, RAISED + 5);
+  if (!tabs) { recess(bottom, at + 3, 3, w - 6, 13, [-5, -5, -5, -5], { floor: 0.6, wall: 0.4 }); for (let x = at + 9; x < W - at - 9; x += 4) { fill(bottom, x, 5, 2, 9, 5); fill(bottom, x, 5, 1, 9, 6.6); fill(bottom, x, 13, 2, 1, 3); } }
+  sheet(middle, 0, 4);
+  return { top: canvasOf(top), bottom: canvasOf(bottom), middle: canvasOf(middle) };
 }
 export interface LiftParts { post: HTMLCanvasElement; sleeve: HTMLCanvasElement; beam: HTMLCanvasElement; foot: HTMLCanvasElement }
 /** Posts, sockets, the beam between them, and the cable sockets. `span` is the beam's width. */
 export function liftParts(span: number): LiftParts {
-  const post = buffer(14, 64), sleeve = buffer(30, 44), beam = buffer(span, 18), foot = buffer(20, 7);
-  R(post, 0, 0, 14, 64, INK); ['#4a4a4b', '#868687', '#d2d2d3', '#aaaaab', '#868687', '#686869', '#686869', '#545455', '#4a4a4b', '#3a3a3b', '#2b2b2c', '#2b2b2c'].forEach((c, i) => R(post, i + 1, 0, 1, 64, c));
-  form(sleeve, [[4, 0, 22, 60], [0, 10, 30, 60]], FRAME); R(sleeve, 5, 6, 20, 1, INK); stud(sleeve, 14, 20);
-  form(beam, [[0, 0, span, 12], [20, 0, span - 40, 18]], SHELL); for (let x = 30; x + 19 < span - 26; x += 25) pit(beam, x, 5, 19, 6, '#060607');
-  form(foot, [[0, 0, 20, 12]], PLATE, { r: 1 });
-  return { post: canvasOf(post), sleeve: canvasOf(sleeve), beam: canvasOf(beam), foot: canvasOf(foot) };
+  const bar = buffer(9, 42), sleeve = buffer(20, 29), beam = buffer(span, 12), foot = buffer(13, 5);
+  post(bar, 0, 0, 42); fill(bar, 0, 20, 9, 1, 0, 0.35);
+  block(sleeve, 0, 0, 20, 40, -4); recess(sleeve, 5, 6, 10, 12, 3, { floor: 2.5 }); screw(sleeve, 7, 9);
+  block(beam, 0, 0, span, 12, -2, { front: 3, g: 4 }); for (let x = 21; x + 12 < span - 18; x += 16) recess(beam, x, 2, 11, 5, 2, { floor: 0, wall: 0, lip: 6 });
+  block(foot, 0, 0, 13, 8, 2, { g: 4 });
+  return { post: canvasOf(bar), sleeve: canvasOf(sleeve), beam: canvasOf(beam), foot: canvasOf(foot) };
 }

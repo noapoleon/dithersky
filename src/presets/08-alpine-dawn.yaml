@@ -2,13 +2,13 @@ name: Alpine dawn
 about: Mountain ranges on a very small, very round planet
 seed: 77
 scale: ground
-style: { mode: smooth, pixel: 1 }
-ground: { altitude: 0.13, relief: 0.24, detail: 0.7, look: -3, lat: 35, lon: 80, wide: 0.7 }
+style: { mode: smooth, pixel: 2 }
+ground: { altitude: 0.13, relief: 0.24, detail: 0.7, look: 5, lat: 35, lon: 80, wide: 0.7 }
 light: { azimuth: -105, elevation: 28, intensity: 1.5, ambient: 0.05 }
 body: { seaLevel: 0.44, iceCaps: 0, ocean: "#16456A", low: "#3E5F35", mid: "#75654F", high: "#F1F4F8" }
 clouds: { cover: 0.2, softness: 0.14, altitude: 0.09 }
 atmosphere: { density: 0.9, color: "#7FB6F0" }
 nebula: { density: 0 }
-animation: { spin: 0, clouds: 1 }
+animation: { spin: 0, clouds: 1, duration: 16, camera: drift, cameraSpeed: 1, cameraReach: 0.6 }
 functions:
   height: 0.28 + 0.62*ridged(warp(p*2.2, 0.25), 6) * smoothstep(0.3, 0.6, fbm(p*1.5, 3))

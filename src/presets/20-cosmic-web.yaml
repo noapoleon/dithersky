@@ -2,5 +2,6 @@ name: Cosmic web
 about: Strings of galaxies around empty bubbles, millions of light years wide
 seed: 7
 scale: cluster
-style: { mode: smooth, pixel: 3 }
+style: { mode: smooth, pixel: 2 }
 cluster: { web: 1, haze: 0.7, density: 0.7, warm: "#FFB37A", cool: "#7A6CFF" }
+animation: { spin: 0, duration: 24, camera: drift, cameraSpeed: 1, cameraReach: 1 }

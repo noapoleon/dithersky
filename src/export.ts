@@ -42,8 +42,10 @@ export function gifRecipe(r: Recipe): Recipe {
   return out;
 }
 
-export async function encodeGIF(rd: Renderer, recipe: Recipe, onProgress: (x: number) => void, cancelled: () => boolean): Promise<Uint8Array<ArrayBuffer> | null> {
-  const r = gifRecipe(recipe), an = r.values.animation!, fps = an.fps as number;
+type Frame = { data: Uint8Array; width: number; height: number };
+/** `frame` draws something other than the plain picture, such as the ID card. */
+export async function encodeGIF(rd: Renderer, recipe: Recipe, onProgress: (x: number) => void, cancelled: () => boolean, frame?: (time: number) => Frame): Promise<Uint8Array<ArrayBuffer> | null> {
+  const r = frame ? recipe : gifRecipe(recipe), an = r.values.animation!, fps = an.fps as number;
   const len = gifLength(r);
   if (!len) throw new Error('These rotations never line up again. Use multiples of 0.05, or set Motion to swing.');
   const { frames, loops } = len;
@@ -52,8 +54,9 @@ export async function encodeGIF(rd: Renderer, recipe: Recipe, onProgress: (x: nu
   let last = 0;
   for (let i = 0; i < frames; i++) {
     if (cancelled()) return null;
-    rd.render(r, { time: (i / frames) * loops });
-    const { data, width, height } = rd.read();
+    const t = (i / frames) * loops;
+    if (!frame) rd.render(r, { time: t });
+    const { data, width, height } = frame ? frame(t) : rd.read();
     const palette = quantize(data, 256, { format: 'rgb565' });
     // GIF delays are in 1/100 s: round the running total, so the loop keeps its length
     const end = Math.round(((i + 1) * 100) / fps);

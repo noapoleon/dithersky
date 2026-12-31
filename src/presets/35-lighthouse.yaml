@@ -1,0 +1,10 @@
+name: Lighthouse
+about: A pulsar sweeping its two beams across the dark
+seed: 1967
+scale: pulsar
+style: { mode: ramp, pixel: 2, palette: ["#05070F", "#14285A", "#3A78C8", "#9ADCF0", "#FFFFFF"], dither: bayer8 }
+camera: { distance: 4, pitch: 18, roll: 12 }
+pulsar: { size: 0.2, tilt: 48, beam: 1.2, width: 0.2, field: 0.6, wind: 0.35, beamColor: "#9ADCF0", fieldColor: "#3A78C8", windColor: "#28509A" }
+nebula: { density: 0 }
+stars: { density: 0.6, tint: 0 }
+animation: { spin: 1, duration: 6 }

@@ -1,0 +1,11 @@
+name: Green sun
+about: Four big planets close to a strange green star
+seed: 86
+scale: system
+style: { mode: ramp, pixel: 3, palette: ["#06070C", "#1D2350", "#3F4FA8", "#4FD08A", "#EFFFD0"], dither: bayer4 }
+camera: { distance: 2.5, pitch: 14, yaw: -20, roll: 14 }
+system: { planets: 4, spacing: 0.6, planetSize: 2.5, starSize: 0.6, starColor: "#7CF0A0", orbits: 0.4, belt: 0 }
+body: { ocean: "#26307A", low: "#3F4FA8", mid: "#6FA0D8", high: "#EFFFD0" }
+nebula: { density: 0.6, coverage: 0.5, outer: "#10143A", mid: "#2E3F90", core: "#4FD08A" }
+stars: { tint: 0 }
+animation: { duration: 12 }

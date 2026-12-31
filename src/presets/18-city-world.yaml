@@ -2,8 +2,8 @@ name: City world
 about: Lights from coast to coast, and traffic overhead
 seed: 7
 scale: orbit
-style: { mode: ramp, pixel: 5, palette: ["#070810", "#141C33", "#2F4A73", "#C98A3C", "#FFD27A", "#FFF6DC"] }
-camera: { distance: 3.6 }
+style: { mode: ramp, pixel: 3, palette: ["#070810", "#141C33", "#2F4A73", "#C98A3C", "#FFD27A", "#FFF6DC"] }
+camera: { distance: 3 }
 light: { azimuth: 118, elevation: 18, intensity: 1.1, ambient: 0.05 }
 body: { seaLevel: 0.5, iceCaps: 0.08, cities: 1, civilization: 0.8, ocean: "#0E1B33", low: "#2A3A4C", mid: "#46556A", high: "#8895A8" }
 clouds: { cover: 0.15 }

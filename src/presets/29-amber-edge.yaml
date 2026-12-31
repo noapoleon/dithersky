@@ -1,0 +1,9 @@
+name: Amber edge
+about: A galaxy seen from the side, cut in half by its own dust
+seed: 104
+scale: galaxy
+style: { mode: ramp, pixel: 3, palette: ["#08070B", "#3A1E1A", "#9A4E2A", "#F0A850", "#FFF0CC"], dither: bayer8 }
+camera: { distance: 2.7, pitch: 7, roll: -24 }
+galaxy: { arms: 2, twist: 4, bulge: 0.9, thickness: 0.09, dust: 1.4, knots: 0.3, core: "#FFF0CC", arm: "#F0A850", knot: "#FF8A5A" }
+nebula: { density: 0 }
+stars: { density: 0.4, tint: 0, galaxies: 0.4 }

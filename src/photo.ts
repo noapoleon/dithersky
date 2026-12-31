@@ -1,7 +1,9 @@
-// Camera mode: a frame over the live view shows exactly what gets saved. Drag it, crop it,
+// Photo mode, the one place where pictures are made: a frame over the live view shows exactly what gets saved. Drag it, crop it,
 // lock it to an aspect ratio, or ask for an exact size.
 import { ASPECTS, SIZES, cropTo, frameRect, frameView, parseRatio, resizeRect, sideLimits, withAspect, withSize, type Canvas, type Handle, type Rect, type View } from './view.ts';
-import { SCHEMA } from './schema.ts';
+import { SCHEMA, type Recipe } from './schema.ts';
+import { MAX_FRAMES, gifLength } from './recipe.ts';
+import { canVideo } from './video.ts';
 import { choice, h, key } from './dom.ts';
 import { knob, type KnobHost, type Widget } from './controls-ui.ts';
 import { skin } from './metal.ts';
@@ -11,9 +13,13 @@ export interface PhotoHost extends KnobHost {
   setCanvas(c: Canvas, pixel?: number): void;
   /** The frame changed size or place without a drag: glide the view to it. */
   settle(): void;
-  save(kind: 'png' | 'gif'): void;
+  save(kind: Format): void;
+  /** Something is being saved right now. */
+  busy(): boolean;
   close(): void;
 }
+export type Format = 'png' | 'gif' | 'video' | 'sheet';
+const FORMATS: [Format, string, string][] = [['png', 'PNG', 'A still picture'], ['gif', 'GIF', 'A looping GIF'], ['video', 'Video', 'A looping MP4'], ['sheet', 'Sprites', 'A sprite sheet of one loop, for games']];
 const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 type Guide = 'off' | 'thirds' | 'cross' | 'grid';
 
@@ -33,7 +39,15 @@ export class Photo {
   private custom!: HTMLInputElement;
   private info!: HTMLElement;
   private roll!: Widget;
+  private format: Format = 'png';
+  private formats!: ReturnType<typeof choice<Format>>;
+  private button!: HTMLButtonElement;
+  private framing!: HTMLElement;
+  private sprites!: HTMLElement;
+  /** How sprite sheets are made. */
+  sheet = { frames: 16, clear: true };
   private lastWheel = 0;
+  private sizes: typeof SIZES = [...SIZES, ['This screen', Math.round(screen.width * (devicePixelRatio || 1)), Math.round(screen.height * (devicePixelRatio || 1))]];
 
   constructor(root: HTMLElement, host: PhotoHost) {
     this.host = host;
@@ -55,25 +69,41 @@ export class Photo {
     this.aspect = choice('Aspect ratio', [['free', 'Free', 'Drag any shape'], ...ASPECTS.map(([n]) => [n, n, `Lock the frame to ${n}`] as const)], (v) => this.setRatio(v === 'free' ? null : ASPECTS.find((a) => a[0] === v)![1]));
     this.custom = skin(h('input', { type: 'text', class: 'num', placeholder: '7:5', 'aria-label': 'Custom aspect ratio', 'data-tip': 'Your own ratio, such as 7:5 or 1.85', change: () => {
       const v = parseRatio(this.custom.value);
-      if (v) this.setRatio(v, true); else this.refresh();
+      if (v) this.setRatio(v); else this.refresh();
     } }), 'screen');
     this.size = skin(h('select', { id: 'photo-size', 'aria-label': 'Picture size', 'data-tip': 'An exact size. Cropping keeps it', change: () => {
-      const s = SIZES[Number(this.size.value)];
+      const s = this.size.value === '' ? undefined : this.sizes[Number(this.size.value)];
       if (s) { this.ratio = s[1] / s[2]; this.output(s[1], s[2]); } else { this.fixed = null; this.refresh(); }
-    } }, h('option', { value: '' }, 'Size follows the crop'), ...SIZES.map(([n, w, hh], i) => h('option', { value: i }, `${n}, ${w} × ${hh}`)), h('option', { value: 'own', hidden: true }, 'Exact size')), 'drop');
+    } }, h('option', { value: '' }, 'Size follows the crop'), ...this.sizes.map(([n, w, hh], i) => h('option', { value: i }, `${n}, ${w} × ${hh}`)), h('option', { value: 'own', hidden: true }, 'Exact size')), 'drop');
     const guides = choice<Guide>('Guides', [['off', 'None'], ['thirds', 'Thirds'], ['cross', 'Centre'], ['grid', 'Grid']], (v) => { this.frame.dataset.guide = v; guides.show(v); });
     const drags = choice<'frame' | 'scene'>('Dragging moves', [['frame', 'Frame', 'Dragging moves the frame. Wheel resizes it'], ['scene', 'Scene', 'Dragging turns the scene. Wheel zooms']], (v) => { this.drags = v; this.frame.dataset.drags = v; drags.show(v); });
     guides.show('thirds'); drags.show('frame'); this.frame.dataset.guide = 'thirds'; this.frame.dataset.drags = 'frame';
     this.roll = knob(this.host, 'camera', 'roll', true);
     this.info = h('p', { id: 'photo-info' });
+    this.formats = choice<Format>('Save as', FORMATS, (v) => this.choose(v)); this.formats.el.id = 'photo-formats';
+    this.button = key('Save PNG', () => this.host.save(this.format), { skin: 'main', icon: 'save', id: 'photo-save', job: 'png', tip: 'Save what is in the frame' });
+    const frames = choice('Frames in one loop', ['8', '16', '32', '64'].map((n) => [n, n] as const), (v) => { this.sheet.frames = Number(v); frames.show(v); this.refresh(); }), back = choice('Background', [['clear', 'Clear'], ['space', 'Space']], (v) => { this.sheet.clear = v === 'clear'; back.show(v); });
+    frames.show('16'); back.show('clear');
+    this.framing = h('div', { class: 'group', 'data-metal': 'plate' }, h('span', { class: 'label' }, 'Guides'), guides.el, h('span', { class: 'label' }, 'Drag'), drags.el, this.roll.el);
+    this.sprites = h('div', { class: 'group', 'data-metal': 'plate', hidden: true }, h('span', { class: 'label' }, 'Frames'), frames.el, h('span', { class: 'label' }, 'Background'), back.el);
     root.append(
       h('div', { class: 'bar' },
         h('div', { class: 'group', 'data-metal': 'plate' }, this.aspect.el, this.custom, key('', () => this.flip(), { icon: 'flip', id: 'photo-flip', tip: 'Turn the frame on its side' })),
         h('div', { class: 'group', 'data-metal': 'plate' }, this.size, h('span', { class: 'by' }, this.w, '×', this.h), key('', () => this.center(), { icon: 'center', id: 'photo-center', tip: 'Centre the frame and reset the crop' })),
-        h('div', { class: 'group', 'data-metal': 'plate' }, h('span', { class: 'label' }, 'Guides'), guides.el, h('span', { class: 'label' }, 'Drag'), drags.el, this.roll.el)),
+        this.framing, this.sprites),
       h('div', { class: 'bar end', 'data-metal': 'plate' }, skin(this.info, 'screen'),
-        key('Save PNG', () => this.host.save('png'), { skin: 'main', icon: 'save', id: 'photo-png', tip: 'Save the frame as a picture' }),
-        h('div', { class: 'group' }, key('GIF', () => this.host.save('gif'), { id: 'photo-gif', class: 'gif', tip: 'Save the frame as a looping GIF' }), key('Done', () => this.host.close(), { id: 'photo-done', tip: 'Back to the panels' }))));
+        this.formats.el, h('div', { class: 'go' }, this.button, key('Done', () => this.host.close(), { id: 'photo-done', tip: 'Back to the panels' }))));
+    this.choose('png');
+  }
+
+  /** What the Save key makes. */
+  choose(v: Format): void {
+    if (this.host.busy()) return;
+    this.format = v; this.formats.show(v);
+    const text = `Save ${v === 'video' || v === 'sheet' ? FORMATS.find((f) => f[0] === v)![1].toLowerCase() : v.toUpperCase()}`;
+    this.button.dataset.job = v; this.button.dataset.label = text; this.button.querySelector('span')!.textContent = text; this.button.disabled = v === 'video' && !canVideo();
+    this.framing.hidden = v === 'sheet'; this.sprites.hidden = v !== 'sheet';
+    this.refresh();
   }
 
   private buildFrame(): void {
@@ -145,9 +175,9 @@ export class Photo {
     this.host.setCanvas(n, p === 1 ? 1 : Math.min(32, Math.max(2, Math.round(Math.min(n.width, n.height) / 2 / n.size / half))));
     this.host.commit(); this.host.settle();
   }
-  private setRatio(v: number | null, exact = false): void {
-    const c = this.canvas(), tall = !exact && c.height > c.width && v !== null && v > 1;
-    this.ratio = v === null ? null : tall ? 1 / v : v;
+  private setRatio(v: number | null): void {
+    const c = this.canvas();
+    this.ratio = v;
     this.fixed = null;
     if (this.ratio) { this.host.setCanvas(withAspect(c, this.ratio)); this.host.commit(); }
     this.host.settle();
@@ -183,6 +213,14 @@ export class Photo {
     s.left = `${b.x}px`; s.top = `${b.y}px`; s.width = `${b.w}px`; s.height = `${b.h}px`;
   }
 
+  /** The second line of the screen: what the file will be like. */
+  private about(r: Recipe, still: string): string {
+    if (this.format === 'png') return still;
+    if (this.format === 'sheet') { const cols = Math.ceil(Math.sqrt(this.sheet.frames)); return `${this.sheet.frames} frames, ${cols} columns`; }
+    if (this.format === 'video' && !canVideo()) return 'Not in this browser';
+    const g = gifLength(r);
+    return !g ? 'Would jump: see Motion' : this.format === 'gif' && g.frames > MAX_FRAMES ? `Too long: ${g.frames} frames` : `Loops every ${Number(g.seconds.toFixed(1))} s`;
+  }
   refresh(): void {
     if (!this.active) return;
     const r = this.host.recipe(), c = this.canvas(), actual = c.width / c.height, p = this.pixel();
@@ -190,15 +228,15 @@ export class Photo {
       if (this.fixed && (this.fixed.w !== c.width || this.fixed.h !== c.height)) this.fixed = null;
       if (this.ratio && Math.abs(this.ratio / actual - 1) > 0.03) this.ratio = this.known(actual);
     }
-    const name = this.ratio ? ASPECTS.find(([, a]) => Math.abs(a / Math.max(this.ratio!, 1 / this.ratio!) - 1) < 0.001)?.[0] : 'free';
+    const is = (v: number): string | undefined => ASPECTS.find(([, a]) => Math.abs(a / v - 1) < 0.001)?.[0], name = this.ratio ? is(this.ratio) ?? is(1 / this.ratio) : 'free';
     this.aspect.show(name ?? null);
     if (document.activeElement !== this.custom) this.custom.value = name === undefined ? String(Number(this.ratio!.toFixed(3))) : '';
-    const preset = this.fixed ? SIZES.findIndex(([, w, hh]) => w === this.fixed!.w && hh === this.fixed!.h) : -1;
+    const preset = this.fixed ? this.sizes.findIndex(([, w, hh]) => w === this.fixed!.w && hh === this.fixed!.h) : -1;
     this.size.value = this.fixed ? (preset < 0 ? 'own' : String(preset)) : '';
     if (document.activeElement !== this.w) this.w.value = String(c.width);
     if (document.activeElement !== this.h) this.h.value = String(c.height);
     const f = frameView(r);
-    this.info.replaceChildren(h('b', { class: 'amber' }, `${c.width} × ${c.height}`), h('span', {}, p === 1 ? 'Smooth' : `${f.fw} × ${f.fh} art pixels`));
+    this.info.replaceChildren(h('b', { class: 'amber' }, `${c.width} × ${c.height}`), h('span', {}, this.about(r, p === 1 ? 'Smooth' : `${f.fw} × ${f.fh} art pixels`)));
     this.roll.el.hidden = !SCHEMA.camera!.scales!.includes(r.scale);
     this.roll.refresh();
   }

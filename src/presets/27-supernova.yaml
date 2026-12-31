@@ -1,0 +1,10 @@
+name: Supernova
+about: The shell of a star that blew up, still spreading
+seed: 1054
+scale: remnant
+style: { mode: ramp, pixel: 3, palette: ["#07060C", "#2A1240", "#A02A4A", "#FF7A3A", "#FFE0A0", "#FFFFFF"], dither: bayer8 }
+camera: { distance: 4, pitch: 12, roll: 14 }
+remnant: { radius: 1.3, brightness: 1.1, filaments: 0.9, lumps: 0.7, warp: 0.6, rim: 0.4, glow: 0.3, inner: "#FFE9B0", mid: "#FF7A3A", outer: "#A02A4A", rimColor: "#5A2A80" }
+nebula: { density: 0 }
+stars: { density: 0.6, tint: 0 }
+animation: { spin: 0.25, duration: 12, drift: 0.3 }

@@ -1,0 +1,9 @@
+name: Blue abyss
+about: Looking down on a black hole with an ice-blue disc
+seed: 404
+scale: blackhole
+style: { mode: ramp, pixel: 2, palette: ["#05060C", "#101E5A", "#2C5AD8", "#7FD0FF", "#FFFFFF"], dither: bayer8 }
+camera: { distance: 5.6, pitch: 48, roll: 16 }
+blackhole: { size: 0.34, outer: 12, swirl: 14, brightness: 1.1, doppler: 0.3, hot: "#FFFFFF", mid: "#6FB8FF", cool: "#1C2E9A" }
+nebula: { density: 0.35, coverage: 0.45, outer: "#0A1030", mid: "#23409A", core: "#7FD0FF" }
+stars: { density: 0.6, tint: 0 }

@@ -24,7 +24,7 @@ try {
       const file = new Promise<Blob>((ok) => { URL.createObjectURL = (b) => { ok(b as Blob); return 'blob:x'; }; });
       HTMLAnchorElement.prototype.click = () => {};
       const toast = document.getElementById('toast')!, error = toast.hidden ? '' : toast.textContent;
-      document.getElementById('png')!.click();
+      document.getElementById('photo-save')!.click();
       const src = await createImageBitmap(await file), c = document.createElement('canvas');
       c.width = c.height = n;
       const ctx = c.getContext('2d')!;

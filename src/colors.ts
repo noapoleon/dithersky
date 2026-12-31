@@ -31,6 +31,12 @@ function sceneColors(p: string[]): Record<string, Record<string, string>> {
     system: { starColor: at(0.8) },
     blackhole: { hot: at(1), mid: at(0.75), cool: at(0.4), jet: at(0.8) },
     cluster: { warm: at(0.8), cool: at(0.6) },
+    comet: { head: at(1), gasColor: at(0.5), dustColor: at(0.8), rock: at(0.4) },
+    pulsar: { star: at(1), beamColor: at(0.8), fieldColor: at(0.5), windColor: at(0.5) },
+    ringworld: { ocean: at(0.2), low: at(0.4), mid: at(0.6), high: at(0.9), hazeColor: at(0.7), sunColor: at(1), wall: at(0.5), cityColor: at(0.8) },
+    merger: { second: at(0.8), tail: at(0.5) },
+    wormhole: { deep: at(0.2), mid: at(0.5), light: at(1), planetColor: at(0.7), rimColor: at(0.9) },
+    remnant: { inner: at(0.9), mid: at(0.7), outer: at(0.45), rimColor: at(0.3) },
   };
 }
 

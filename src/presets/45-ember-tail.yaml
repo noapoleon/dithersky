@@ -1,0 +1,10 @@
+name: Ember tail
+about: A comet diving at its star, burning orange and violet
+seed: 1577
+scale: comet
+style: { mode: ramp, pixel: 3, palette: ["#08060C", "#341445", "#9A2F5A", "#FF8A3E", "#FFF0C8"], dither: bayer8 }
+camera: { distance: 3.2, yaw: -24, roll: 150, x: -0.1 }
+comet: { gas: 0.9, dust: 2, curve: 0.8, spread: 0.9, grains: 0.6, gasColor: "#8A3A9A", dustColor: "#FF8A3E", head: "#FFF0C8" }
+nebula: { density: 0.2, coverage: 0.4, outer: "#140A20", mid: "#4A1C50", core: "#C04A5A" }
+stars: { density: 0.6, tint: 0 }
+animation: { spin: 1, duration: 8 }

@@ -58,6 +58,12 @@ export function targetsFor(scale: Recipe['scale']): Record<string, Target> {
     disc: { label: 'Disc', R: { X: ch('camera', 'roll', 1), Y: ch('camera', 'pitch', 1) }, S: ch('blackhole', 'outer', 1) },
     nebula: NEBULA, view: VIEW,
   };
+  if (scale === 'ringworld') return { ringworld: { label: 'Ring world', R: { X: ch('camera', 'yaw', 1), Y: ch('camera', 'pitch', 1) }, S: ch('ringworld', 'relief', 1) }, nebula: NEBULA, view: VIEW };
+  if (scale === 'merger') return { merger: { label: 'Merger', G: VIEW.G!, R: { X: ch('merger', 'tilt', 1), Y: ch('camera', 'pitch', 1) }, S: ch('merger', 'distance', 1) }, nebula: NEBULA, view: VIEW };
+  if (scale === 'wormhole') return { wormhole: { label: 'Wormhole', G: VIEW.G!, S: ch('wormhole', 'size', 1) }, nebula: NEBULA, view: VIEW };
+  if (scale === 'comet') return { comet: { label: 'Comet', G: VIEW.G!, R: { X: ch('camera', 'roll', 1), Y: ch('camera', 'yaw', 1) }, S: ch('comet', 'length', 1) }, nebula: NEBULA, view: VIEW };
+  if (scale === 'pulsar') return { pulsar: { label: 'Pulsar', G: VIEW.G!, R: { X: ch('pulsar', 'tilt', 1), Y: ch('camera', 'pitch', 1) }, S: ch('pulsar', 'size', 1) }, nebula: NEBULA, view: VIEW };
+  if (scale === 'remnant') return { remnant: { label: 'Remnant', G: VIEW.G!, S: ch('remnant', 'radius', 1) }, nebula: NEBULA, view: VIEW };
   if (scale === 'nebula') return { nebula: NEBULA, view: VIEW };
   if (scale === 'galaxy') return { view: VIEW, nebula: NEBULA };
   return { view: VIEW };
@@ -158,6 +164,19 @@ export function attachControls(el: HTMLElement, host: Host): void {
     host.select(inside ? 'body' : 'nebula');
   }
 
+  // Two fingers: pinch to zoom, and move both to shift the view
+  const fingers = new Map<number, { x: number; y: number }>();
+  const spread = (): { d: number; x: number; y: number } => { const [a, b] = [...fingers.values()] as [{ x: number; y: number }, { x: number; y: number }]; return { d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  function pinch(e: PointerEvent): boolean {
+    if (!fingers.has(e.pointerId)) return false;
+    if (fingers.size < 2) { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); return false; }
+    const was = spread();
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const now = spread(), h = half();
+    zoom(was.d / now.d);
+    if (!ground()) { put(['camera', 'x'], get(['camera', 'x']) + (now.x - was.x) / h); put(['camera', 'y'], get(['camera', 'y']) - (now.y - was.y) / h); }
+    return true;
+  }
   el.addEventListener('contextmenu', (e) => e.preventDefault());
   el.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll
   el.addEventListener('pointerdown', (e) => {
@@ -165,7 +184,9 @@ export function attachControls(el: HTMLElement, host: Host): void {
     el.focus({ preventScroll: true });
     mouse = { x: e.clientX, y: e.clientY };
     if (modal) { end(e.button === 0); e.preventDefault(); return; }
-    if (e.button === 2 || drag) return;
+    if (e.pointerType === 'touch') { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { if (drag) drag.moved = 1; return; } }
+    if (e.button === 2) return;
+    if (drag) { host.commit(); drag = null; } // its end was never reported
     const mode = e.shiftKey ? 'pan' : e.ctrlKey ? 'zoom' : 'orbit';
     drag = { mode, id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, click: e.button === 0 && !e.altKey && !e.shiftKey && !e.ctrlKey };
     el.setPointerCapture(e.pointerId);
@@ -173,6 +194,7 @@ export function attachControls(el: HTMLElement, host: Host): void {
   addEventListener('pointermove', (e) => {
     mouse = { x: e.clientX, y: e.clientY };
     if (modal) { update(e.shiftKey, e.ctrlKey); return; }
+    if (pinch(e)) { if (drag) { const p = fingers.get(drag.id); if (p) { drag.x = p.x; drag.y = p.y; } } return; }
     if (!drag || drag.id !== e.pointerId) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (drag.click && drag.moved + Math.hypot(dx, dy) < 4) return; // still a click
@@ -192,6 +214,7 @@ export function attachControls(el: HTMLElement, host: Host): void {
     }
   });
   const stop = (e: PointerEvent): void => {
+    fingers.delete(e.pointerId);
     if (!drag || drag.id !== e.pointerId) return;
     if (drag.click && drag.moved === 0 && e.type === 'pointerup') pick(e); else host.commit();
     drag = null;

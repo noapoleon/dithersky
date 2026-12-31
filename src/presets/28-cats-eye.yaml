@@ -1,0 +1,13 @@
+name: Cat's eye
+about: Rings of gas around a dying star, breathed out one after another
+seed: 6543
+scale: nebula
+style: { mode: smooth, pixel: 2, exposure: 1.1 }
+camera: { distance: 2.6, pitch: 24, roll: 30 }
+nebula: { density: 0.8, coverage: 1, scale: 2, warp: 0.3, dust: 0, outer: "#1E4A8A", mid: "#3FD0C0", core: "#FFC890" }
+stars: { density: 0.45 }
+animation: { spin: 0, duration: 12, camera: orbit, cameraSpeed: 0.25 }
+functions:
+  nebula: (exp(-pow((eye(p) - 0.42)*13.0, 2.0)) + 0.8*exp(-pow((eye(p) - 0.9)*9.0, 2.0)) + 0.55*exp(-pow((eye(p) - 1.4)*9.0, 2.0))) * (0.15 + 1.0*fbm(p*2.2, 4)) + exp(-dot(p, p)*140.0)
+helpers: |
+  float eye(vec3 p) { return length(p*vec3(1.0, 0.7, 1.0)) + 0.12*(noise(p*2.0) - 0.5); }

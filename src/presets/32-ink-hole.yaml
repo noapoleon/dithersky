@@ -1,0 +1,9 @@
+name: Ink hole
+about: A black hole in two colours, like a print
+seed: 1784
+scale: blackhole
+style: { mode: ramp, pixel: 3, palette: ["#0C0C0E", "#EFE8D8"], dither: bayer8, contrast: 1.15 }
+camera: { distance: 4.4, pitch: 5, roll: 8 }
+blackhole: { size: 0.36, outer: 10, opacity: 0.95, doppler: 0.8, hot: "#FFFFFF", mid: "#D8D0C0", cool: "#6A645A" }
+nebula: { density: 0 }
+stars: { density: 0.5, tint: 0 }

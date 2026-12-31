@@ -2,7 +2,8 @@ name: Event horizon
 about: A black hole bending the light of its own disc
 seed: 11
 scale: blackhole
-style: { mode: ramp, pixel: 5, palette: ["#07060A", "#3A0F14", "#A3301A", "#F08A32", "#FFD98A", "#FFF8E6"] }
+style: { mode: ramp, pixel: 3, palette: ["#07060A", "#3A0F14", "#A3301A", "#F08A32", "#FFD98A", "#FFF8E6"] }
 camera: { distance: 4.6, pitch: 9, roll: -12 }
 nebula: { density: 0.35, coverage: 0.45, outer: "#1A0A12", mid: "#5A2018", core: "#E08040" }
 stars: { density: 0.6, tint: 0 }
+animation: { camera: drift, cameraSpeed: 0.25, cameraReach: 1 }

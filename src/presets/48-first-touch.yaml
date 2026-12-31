@@ -1,0 +1,11 @@
+name: First touch
+about: A gold galaxy and a teal one, just starting to pull at each other
+seed: 773
+scale: merger
+style: { mode: ramp, pixel: 3, palette: ["#07090D", "#123840", "#2F8C8A", "#F0A860", "#FFF3D6"], dither: bayer8 }
+camera: { distance: 3.3, pitch: 40, roll: -34 }
+galaxy: { arms: 2, twist: 4, bulge: 0.6, knots: 0.9, dust: 0.6, core: "#FFF3D6", arm: "#F0A860", knot: "#FFD090" }
+merger: { distance: 1.5, size: 0.8, tilt: 35, tails: 0.6, reach: 0.4, bridge: 0.7, burst: 0.4, second: "#5AD0C0", tail: "#2F8C8A" }
+nebula: { density: 0 }
+stars: { density: 0.5, tint: 0 }
+animation: { spin: 0.5, duration: 12 }

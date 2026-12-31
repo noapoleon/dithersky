@@ -1,0 +1,34 @@
+name: Cobalt crescent
+about: Gold light on a blue night, with a moon and a few satellites
+seed: 58189
+scale: orbit
+style:
+  mode: nearest
+  pixel: 3
+  palette: ["#08080F", "#17194F", "#2A31C6", "#ECCA79", "#F8F2E2"]
+  dither: bayer8
+  ditherStrength: 0.6
+  exposure: 1.07
+  contrast: 0.95
+camera: { yaw: -72.65, pitch: 17.45, roll: 22.67, distance: 4.4, x: 0.04, y: 0.01 }
+light: { azimuth: -147, elevation: 17, intensity: 1.48, ambient: 0.04, color: "#FAF5EB" }
+body:
+  spin: 102.7
+  tilt: -6.8
+  relief: 0.46
+  seaLevel: 0.45
+  iceCaps: 0.22
+  cities: 0.41
+  civilization: 0.54
+  ocean: "#574519"
+  low: "#323676"
+  mid: "#6A4DB3"
+  high: "#C8B3DB"
+  ice: "#F7F4ED"
+  cityColor: "#C46AFB"
+clouds: { cover: 0.18, softness: 0.12, altitude: 0.07, shadow: 0.44, color: "#F8F6F2" }
+atmosphere: { density: 0.62, color: "#EBC670" }
+moon: { size: 0.12, distance: 2.04, angle: -33, inclination: -18.8, color: "#B8B6C9" }
+satellites: { count: 5, altitude: 1.5, inclination: 20, trails: 0.5, color: "#F3EEE2" }
+nebula: { density: 0.69, coverage: 0.47, scale: 2.61, warp: 0.72, dust: 0.25, x: 0.98, y: 0.6, outer: "#0F123D", mid: "#4E2DD2", core: "#FAEED1" }
+stars: { density: 0.45, brightness: 1, glints: 0.45, tint: 0.2, galaxies: 0.1 }

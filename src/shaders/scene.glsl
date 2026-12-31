@@ -5,6 +5,8 @@ uniform highp sampler3D uVolume;     // nebula density, dust
 uniform highp sampler2D uDisc;       // galaxy pattern, dust lanes, knots
 uniform highp sampler2D uSky;        // nebula behind everything
 uniform highp samplerCube uSkyCube;  // the same, in every direction
+uniform highp sampler2D uStrip;      // land of a ring world, like uPlanet
+uniform highp sampler3D uShell;      // threads of a remnant, unevenness
 uniform vec3 uVolC; uniform float uVolH, uTexel;
 float mapHeight(vec3 p) { vec2 h = texture(uPlanet, p).rg; return h.x + h.y; }
 float gMin;       // grid pixels per unit of uv
@@ -313,7 +315,10 @@ vec3 scene(vec2 uv, vec2 bgUV) {
 // The camera floats over the north pole of a local frame; `gMap` turns local
 // positions into planet coordinates, so orbit and ground share one planet.
 mat3 gMap;
-vec3 toPlanet(vec3 n) { n.yz = rot(TAU * turn * animation_spin) * n.yz; return gMap * n; }
+// Following the sky, the land rolls by at `uSpin`. Following the land, `uSkyTurn` wheels the sky
+// around the pole instead, and uCam is the camera as the sky sees it.
+uniform float uSpin; uniform mat3 uSkyTurn;
+vec3 toPlanet(vec3 n) { n.yz = rot(uSpin) * n.yz; return gMap * n; }
 float terrain(vec3 n) {
 #if BODY == 0
   vec4 m = texture(uPlanet, toPlanet(n)); float h = m.r + m.g;
@@ -330,7 +335,7 @@ vec3 scene(vec2 uv, vec2 bgUV) {
   gMap = mat3(cos(lo), 0, -sin(lo), 0, 1, 0, sin(lo), 0, cos(lo)) * mat3(1, 0, 0, 0, cos(la), sin(la), 0, -sin(la), cos(la));
   // uCam already holds heading and look; altitude is measured from the terrain below
   vec3 up = vec3(0, 1, 0), ro = up * (radius(up) + ground_altitude);
-  vec3 rd = normalize(uCam * vec3(uv, -focal)), l = dirAE(180.0 - light_azimuth, light_elevation);
+  vec3 sl = dirAE(180.0 - light_azimuth, light_elevation), rd = uSkyTurn * normalize(uCam * vec3(uv, -focal)), l = uSkyTurn * sl;
   float dens = atmosphere_density, sunUp = smoothstep(-0.25, 0.25, l.y);
   vec3 lc = light_color * light_intensity;
 
@@ -397,7 +402,7 @@ vec3 scene(vec2 uv, vec2 bgUV) {
       vec3 n = vec3(0); float mb = FAR;
       for (int i = 0; i < int(moon_count); i++) {
         float az, el, ds, sz; moonOrbit(i, az, el, ds, sz);
-        vec3 mp = ds * dirAE(180.0 - az, el); vec2 m = sphere(-mp, rd, sz * 0.6);
+        vec3 mp = uSkyTurn * (ds * dirAE(180.0 - az, el)); vec2 m = sphere(-mp, rd, sz * 0.6);
         if (m.x < mb && m.x > 0.0) { mb = m.x; n = (rd * m.x - mp) / (sz * 0.6); }
       }
       if (n != vec3(0)) bg = shadeMoon(n, l);
@@ -422,7 +427,7 @@ vec3 scene(vec2 uv, vec2 bgUV) {
     }
     col = col * (1.0 - acc.a) + acc.rgb;
   }
-  col = drawSatellites(col, ro, rd, focal, vec2(0), 1.0, l, tHit > 0.0 ? tHit : FAR);
+  col = drawSatellites(col, ro * uSkyTurn, rd * uSkyTurn, focal, vec2(0), 1.0, sl, tHit > 0.0 ? tHit : FAR); // v * m turns the other way
   return col;
 }
 #endif
@@ -513,20 +518,20 @@ vec3 scene(vec2 uv, vec2 bgUV) {
 #endif
 
 // -------------------------------------------------------------------- galaxy
-#if SCALE == 4
-vec3 scene(vec2 uv, vec2 bgUV) {
-  float focal = 2.0; vec3 ro = uCam[2] * camera_distance, rd = normalize(uCam * vec3(uv, -focal));
-  vec3 col = sky(normalize(uCam * vec3(bgUV, -focal)), focal, true) * 0.8;
+#if SCALE == 4 || SCALE == 11
+float spinOf() { return TAU * turn * animation_spin * (galaxy_twist < 0.0 ? -1.0 : 1.0); } // the arms always trail behind
+// One galaxy around the origin. `tr` is how much light its dust lets through
+vec3 oneGalaxy(vec3 ro, vec3 rd, float turned, out float tr) {
   float H = galaxy_thickness * 3.0, ry = abs(rd.y) < 1e-4 ? 1e-4 : rd.y;
   float t0 = (-H - ro.y) / ry, t1 = (H - ro.y) / ry; if (t0 > t1) { float z = t0; t0 = t1; t1 = z; }
   vec2 s = sphere(ro, rd, 1.75);
-  vec3 acc = vec3(0); float tr = 1.0;
+  vec3 acc = vec3(0); tr = 1.0;
   if (s.x < FAR) {
     t0 = max(max(t0, s.x), 0.0); t1 = min(t1, s.y);
     if (t1 > t0) {
       const int N = 28; float dt = (t1 - t0) / float(N), k = t0 + dt * hash(vec3(gPix, 3));
       for (int i = 0; i < N; i++, k += dt) {
-        vec3 p = rotY(ro + rd * k, TAU * turn * animation_spin); float r = length(p.xz);
+        vec3 p = rotY(ro + rd * k, turned); float r = length(p.xz);
         float disc = exp(-r * 2.1) * smoothstep(1.7, 1.0, r) * exp(-abs(p.y) / (galaxy_thickness * (0.6 + 0.5 * exp(-r * 4.0))));
         if (disc < 0.002) continue;
         vec3 m = texture(uDisc, p.xz / 3.5 + 0.5).rgb; float g = m.x, inner = smoothstep(0.12, 0.4, r);
@@ -544,10 +549,17 @@ vec3 scene(vec2 uv, vec2 bgUV) {
   acc += galaxy_core * galaxy_bulge * (1.6 * exp(-b * 12.0 / (0.3 + galaxy_bulge)) + 0.25 * exp(-b * 4.0)) * mix(tr, 1.0, 0.35);
   float pl = -ro.y / ry;
   if (pl > 0.0) {                                       // resolved stars
-    vec3 p = rotY(ro + rd * pl, TAU * turn * animation_spin); float r = length(p.xz);
+    vec3 p = rotY(ro + rd * pl, turned); float r = length(p.xz);
     vec3 h = hash3(vec3(floor(p.xz * 70.0), 21));
     if (r < 1.6) acc += mix(galaxy_arm, vec3(1), 0.6) * step(h.x, 0.16 * texture(uDisc, p.xz / 3.5 + 0.5).x * exp(-r)) * (0.15 + 0.45 * h.y);
   }
+  return acc;
+}
+#endif
+#if SCALE == 4
+vec3 scene(vec2 uv, vec2 bgUV) {
+  float focal = 2.0, tr; vec3 ro = uCam[2] * camera_distance, rd = normalize(uCam * vec3(uv, -focal));
+  vec3 col = sky(normalize(uCam * vec3(bgUV, -focal)), focal, true) * 0.8, acc = oneGalaxy(ro, rd, spinOf(), tr);
   return col * mix(tr, 1.0, 0.2) + acc;
 }
 #endif
@@ -608,7 +620,7 @@ vec3 scene(vec2 uv, vec2 bgUV) {
 #endif
 
 // ---------------------------------------------------------------- black hole
-#if SCALE == 6
+#if SCALE == 6 || SCALE == 12
 // Stars compared by angle, so bent light smears them into arcs
 vec3 lensedStars(vec3 rd, float focal, float n, float layer, float chance) {
   vec3 q = cubeUV(rd), sum = vec3(0); vec2 base = floor(q.xy * n);
@@ -623,6 +635,8 @@ vec3 lensedStars(vec3 rd, float focal, float n, float layer, float chance) {
   }
   return sum * stars_brightness;
 }
+#endif
+#if SCALE == 6
 // Lengths are in black hole radii. Each ray is stepped along its curved path.
 vec3 scene(vec2 uv, vec2 bgUV) {
   float focal = 2.0; vec3 p = uCam[2] * camera_distance / blackhole_size + vec3(0, 1e-3, 0), v = normalize(uCam * vec3(uv, -focal));
@@ -660,6 +674,281 @@ vec3 scene(vec2 uv, vec2 bgUV) {
   if (stars_galaxies > 0.0) bg += galaxyLayer(d, 5.0, 5.0, stars_galaxies * 0.6, 0.6, mix(nebula_mid, nebula_core, 0.3), nebula_mid);
   if (nebula_density > 0.0) { vec4 n = texture(uSkyCube, d); bg = bg * (1.0 - n.a * 0.7) + n.rgb; }
   return acc + tr * background(d, bg);
+}
+#endif
+
+// ------------------------------------------------------------------- comet
+#if SCALE == 7
+// Noise that streams along x and closes with the loop: two copies, each hidden while it jumps back
+float stream(vec3 p, float far) {
+  float a = fract(t), b = fract(t + 0.5);
+  return mix(noise(p - vec3(a * far, 0, 0)), noise(p - vec3(b * far - 9.0, 0, 0)), abs(a * 2.0 - 1.0));
+}
+// In here the head is at the origin and the tails point along +x, away from the sun
+float dustAt(vec3 p, float len, out float across) {
+  float x = max(p.x, 0.0), wide = 0.05 + 0.3 * comet_spread * x, thin = 0.05 + 0.07 * x;
+  across = (p.y - comet_curve * 0.2 * x * x) / wide;
+  return exp(-across * across - p.z * p.z / (thin * thin)) * smoothstep(-0.12, 0.12, p.x) * exp(-2.4 * x / len) * (0.13 / wide + 0.3);
+}
+vec3 scene(vec2 uv, vec2 bgUV) {
+  float focal = 2.0, len = 3.0 * comet_length, across; vec3 ro = uCam[2] * camera_distance, rd = normalize(uCam * vec3(uv, -focal));
+  vec3 col = sky(normalize(uCam * vec3(bgUV, -focal)), focal, true) * 0.85, acc = vec3(0), l = normalize(vec3(-1, 0.45, 0.5));
+  ro = rotZ(ro, -0.5) + vec3(min(1.35, 0.45 * len), 0, 0); rd = rotZ(rd, -0.5);
+  float near = -dot(ro, rd), b = length(ro + rd * near), hit = FAR;
+  // The nucleus: a lumpy, tumbling rock
+  vec2 s = sphere(ro, rd, comet_size * 1.5);
+  if (s.x < FAR && s.y > 0.0) {
+    float k = max(s.x, 0.0), turned = TAU * turn * animation_spin;
+    for (int i = 0; i < 20 && k < s.y; i++) {
+      vec3 p = rotY(ro + rd * k, turned), n = normalize(p);
+      float d = length(p * vec3(0.8, 1.15, 1.0)) - comet_size * (0.72 + 0.55 * noise(n * 1.8 + 3.0));
+      if (d < comet_size * 0.02) {
+        vec3 q = n + 0.5 * (vec3(noise(n * 4.0), noise(n * 4.0 + 20.0), noise(n * 4.0 + 50.0)) - 0.5) * 1.6;
+        hit = k; col = comet_rock * (0.05 + 1.5 * max(dot(rotY(normalize(q), -turned), l), 0.0)) * (0.6 + 0.8 * noise(p / comet_size * 5.0)); break;
+      }
+      k += max(d * 0.7, comet_size * 0.02);
+    }
+  }
+  // Both tails, in a box around them
+  vec3 lo = vec3(-0.3, -2.4, -0.7), hi = vec3(len * 1.5, 2.4, 0.7), a = (lo - ro) / rd, z = (hi - ro) / rd, mn = min(a, z), mx = max(a, z);
+  float k0 = max(max(mn.x, max(mn.y, mn.z)), 0.0), k1 = min(min(mx.x, min(mx.y, mx.z)), hit);
+  if (k1 > k0) {
+    const int N = 40; float dt = (k1 - k0) / float(N), k = k0 + dt * hash(vec3(gPix, 3));
+    for (int i = 0; i < N; i++, k += dt) {
+      vec3 p = ro + rd * k; float x = max(p.x, 0.0), w = 0.035 + 0.3 * comet_size + 0.05 * x;
+      float g = exp(-dot(p.yz, p.yz) / (w * w)) * smoothstep(-0.05, 0.15, p.x) * exp(-1.5 * x / len);
+      if (g > 0.004) acc += comet_gasColor * comet_gas * g * dt * 4.5 * mix(1.0, 2.2 * smoothstep(0.3, 0.75, stream(vec3(x * 1.3, p.yz / w * 1.6), 2.0)), comet_streaks);
+      float d = dustAt(p, len, across);
+      if (d > 0.004) acc += comet_dustColor * comet_dust * d * dt * 8.0 * mix(1.0, 1.9 * smoothstep(0.25, 0.75, stream(vec3(x * 0.7, across * 3.2, 5.0), 0.7)), comet_streaks);
+    }
+  }
+  float plane = -ro.z / rd.z;                             // single grains, on the sheet of dust
+  if (comet_grains > 0.0 && plane > 0.0 && plane < hit) {
+    vec3 p = ro + rd * plane; float d = dustAt(p, len, across); vec3 h = hash3(vec3(floor(p.xy * 46.0), 21));
+    float tw = 1.0 - animation_twinkle * (0.5 + 0.5 * sin(TAU * (t * (1.0 + floor(h.z * 3.0)) + h.y)));
+    acc += mix(comet_dustColor, vec3(1), 0.5) * step(h.x, comet_grains * comet_dust * min(d * 0.9, 0.4)) * (0.25 + 0.75 * h.y) * tw;
+  }
+  float c = comet_size + 0.05, halo = comet_coma * (1.5 * exp(-b * b / (c * c * 2.2)) + 0.7 * exp(-b / (c * 2.4)));
+  return col + acc + comet_head * halo * (hit < FAR ? mix(1.0, 0.35, smoothstep(0.1, 0.22, comet_size)) : 1.0);
+}
+#endif
+
+// ------------------------------------------------------------------ pulsar
+#if SCALE == 8
+vec3 scene(vec2 uv, vec2 bgUV) {
+  float focal = 2.0, turned = TAU * turn * animation_spin, lean = radians(pulsar_tilt), sz = pulsar_size;
+  vec3 ro = uCam[2] * camera_distance, rd = normalize(uCam * vec3(uv, -focal));
+  vec3 col = sky(normalize(uCam * vec3(bgUV, -focal)), focal, true) * 0.8, acc = vec3(0);
+  // The same ray as seen by the magnet, whose poles are at +y and -y
+  vec3 mo = rotZ(rotY(ro, turned), lean), md = rotZ(rotY(rd, turned), lean);
+  vec2 s = sphere(ro, rd, sz); float hit = s.x < FAR && s.x > 0.0 ? s.x : FAR, near = -dot(ro, rd), b = length(ro + rd * near);
+  float flash = pulsar_flash * pulsar_beam * pow(abs(normalize(mo).y), 3.0 / (0.02 + pulsar_width * pulsar_width));
+  // Rings of hot wind, moving out from the equator
+  float plane = -ro.y / rd.y;
+  if (pulsar_wind > 0.0 && plane > 0.0 && plane < hit) {
+    vec3 q = ro + rd * plane; float r = length(q.xz), n = fbm(rotY(q, turned) * 2.6, 4.0);
+    float ring = 0.18 + pow(0.5 + 0.5 * cos(TAU * (r * 1.7 - t * 2.0 + n * 0.5)), 3.0);
+    acc += pulsar_windColor * pulsar_wind * ring * (0.25 + 1.3 * n) * smoothstep(sz * 1.3, sz * 1.3 + 0.35, r) * exp(-r * 0.75) * smoothstep(2.6, 1.6, r) * 1.5;
+  }
+  // Loops of the magnetic field, on four planes through the poles
+  if (pulsar_field > 0.0) for (int i = 0; i < 4; i++) {
+    float a = PI * (float(i) + 0.5) / 4.0; vec3 n = vec3(cos(a), 0, sin(a)); float f = dot(md, n), k = -dot(mo, n) / f;
+    if (k < 0.0 || k > hit) continue;
+    vec3 q = mo + md * k; float r = length(q), px = k / (focal * gMin) / max(abs(f), 0.2), sn = dot(q.xz, q.xz) / (r * r);
+    for (int j = 0; j < 3; j++) { float R = (0.55 + 0.55 * float(j) + 0.15 * float(j * j)) * (0.5 + 2.5 * sz); acc += pulsar_fieldColor * pulsar_field * step(abs(r - R * sn), px * (0.6 + sqrt(1.0 - sn))) * step(sz, r) * (1.0 - 0.22 * float(j)); }
+  }
+  // Two beams from the poles
+  vec2 e = sphere(mo, md, 3.4);
+  if (pulsar_beam > 0.0 && e.x < FAR) {
+    const int N = 64; float k = max(e.x, 0.0), dt = (min(e.y, hit) - k) / float(N); k += dt * hash(vec3(gPix, 3));
+    for (int i = 0; i < N; i++, k += dt) {
+      vec3 q = mo + md * k; float y = abs(q.y), w = sz * 0.3 + pulsar_width * 0.55 * y, g = exp(-dot(q.xz, q.xz) / (w * w));
+      if (g > 0.01) acc += mix(pulsar_beamColor, vec3(1), 0.45 * g * exp(-y)) * pulsar_beam * g * dt * smoothstep(sz * 0.5, sz * 1.2, y) * exp(-y * 0.8) * smoothstep(3.4, 2.0, y) * (0.8 + 0.2 * sin(y * 8.0 - TAU * t * 3.0)) * 0.75 / (w + 0.07);
+    }
+  }
+  if (hit < FAR) {
+    vec3 m = (ro + rd * hit) / sz, q = (mo + md * hit) / sz;
+    float hot = smoothstep(0.82, 0.95, abs(q.y)), g = fbm(q * 4.0, 4.0);
+    col = pulsar_star * (0.35 + 0.5 * g + 0.55 * max(dot(m, -rd), 0.0)) + pulsar_beamColor * hot;
+  } else acc += pulsar_star * (0.9 * exp(-(b - sz) * 7.0 / (sz + 0.12)) + 0.1 * exp(-(b - sz) * 1.6));
+  return col + acc + mix(pulsar_beamColor, vec3(1), 0.5) * flash * (1.6 * exp(-b * 2.4) + step(abs(uv.y), 0.75 / gMin) * exp(-abs(uv.x) * 2.5));
+}
+#endif
+
+// ----------------------------------------------------------------- remnant
+#if SCALE == 9
+vec3 scene(vec2 uv, vec2 bgUV) {
+  float focal = 2.0, turned = TAU * turn * animation_spin, tr = 1.0; vec3 ro = uCam[2] * camera_distance, rd = normalize(uCam * vec3(uv, -focal)), acc = vec3(0);
+  vec3 bg = sky(normalize(uCam * vec3(bgUV, -focal)), focal, true);
+  const float RB = 2.6; vec2 s = sphere(ro, rd, RB);
+  float R0 = remnant_radius * (1.0 + 0.12 * animation_drift * sin(TAU * t)), wide = 0.45 * remnant_thickness;
+  if (s.x < FAR && s.y > 0.0) {
+    const int N = 56; float a = max(s.x, 0.0), dt = (s.y - a) / float(N), k = a + dt * hash(vec3(gPix, 3));
+    for (int i = 0; i < N; i++, k += dt) {
+      vec3 p = rotY(ro + rd * k, turned); float r = length(p);
+      vec2 m = texture(uShell, p / RB * 0.5 + 0.5).rg;
+      float R = R0 * (1.0 + 0.8 * remnant_lumps * (m.y - 0.5)), x = (r - R) / wide;
+      float thread = mix(0.4, 3.0 * pow(smoothstep(0.3, 1.0, m.x), 1.6), remnant_filaments);
+      float d = exp(-x * x) * thread * remnant_brightness, front = (r - R - wide * 1.1) / 0.07;
+      vec3 c = ramp3(remnant_inner, remnant_mid, remnant_outer, clamp(0.5 + 0.55 * x, 0.0, 1.0)) * d * 1.7;
+      c += remnant_rimColor * remnant_rim * exp(-front * front) * 0.75 + mix(remnant_inner, remnant_outer, 0.5) * remnant_glow * exp(-r * 1.4) * (0.2 + m.x) * step(r, R) * 0.6;
+      acc += tr * c * dt * smoothstep(RB, RB * 0.9, r); tr *= exp(-d * dt * 0.8);
+      if (tr < 0.02) break;
+    }
+  }
+  float b = length(cross(ro, rd));
+  acc += remnant_star * (vec3(1.3) * exp(-b * b * 2200.0) + remnant_inner * 0.5 * exp(-b * 14.0));
+  return bg * tr + acc;
+}
+#endif
+
+// -------------------------------------------------------------- ring world
+#if SCALE == 10
+// We stand on the inside of a ring of radius 1. Its axis is z, and up is towards the sun in the middle.
+uniform mat3 uSkyTurn;
+vec4 stripAt(vec3 p) { return texture(uStrip, vec2(atan(p.y, p.x) / TAU, p.z / ringworld_width + 0.5)); }
+float landOf(vec4 m) { float h = m.r + m.g; return h + ringworld_detail * 0.14 * (m.a - 0.25) * smoothstep(0.0, 0.08, h - ringworld_seaLevel); }
+float groundAt(vec3 p) { return ringworld_relief * (max(landOf(stripAt(p)), ringworld_seaLevel) - ringworld_seaLevel); }
+// Panels near the sun throw nights onto the land. They move along the ring
+float dayAt(vec3 p) {
+  if (ringworld_nights < 0.5) return 1.0;
+  return 0.1 + 0.9 * smoothstep(-0.7, -0.1, cos(ringworld_nights * (atan(p.y, p.x) + PI * 0.5) - TAU * turn * animation_spin));
+}
+vec3 scene(vec2 uv, vec2 bgUV) {
+  float focal = 0.9; vec3 c = uSkyTurn * normalize(uCam * vec3(uv, -focal)), rd = vec3(-c.z, c.y, c.x), col, foot = vec3(0, -1, 0);
+  vec3 ro = foot * (1.0 - groundAt(foot) - 0.02 * camera_distance);
+  float edge = ringworld_width * 0.5, k = 0.0005, fog = 0.0, lit = 0.0, hit = -1.0, tall = ringworld_walls * 0.2, side = edge / max(abs(rd.z), 1e-5); bool wall = false;
+  for (int i = 0; i < 170; i++) {
+    vec3 p = ro + rd * k;
+    if (k > side) { p = ro + rd * side; wall = 1.0 - length(p.xy) < tall; if (wall) hit = side; break; } // out over the edge, or into the wall along it
+    float up = 1.0 - length(p.xy), d = up - groundAt(p);
+    if (d < 0.0008 * k + 0.00005) { hit = k; break; }
+    float dt = clamp(d * 0.5, 0.0004 + 0.0008 * k, 0.14), air = exp(-max(up, 0.0) / 0.045) * dt;
+    fog += air; lit += air * dayAt(p); k += dt;
+  }
+  float f = 1.0 - exp(-fog * ringworld_haze * 2.6); lit /= max(fog, 1e-5);
+  if (hit > 0.0) {
+    vec3 p = ro + rd * hit, up = vec3(-normalize(p.xy), 0), along = vec3(up.y, -up.x, 0), across = vec3(0, 0, 1);
+    float e = max(0.0016, 0.0025 * hit), day = dayAt(p); vec4 m = stripAt(p);
+    vec3 n = normalize(up - along * (groundAt(p + along * e) - groundAt(p - along * e)) / (2.0 * e) - across * (groundAt(p + across * e) - groundAt(p - across * e)) / (2.0 * e));
+    float h = landOf(m), sea = ringworld_seaLevel, water = 1.0 - step(sea, h), x = clamp((h - sea) / max(0.42 * (1.0 - sea) + 0.05, 0.05), 0.0, 1.0);
+    vec3 A = mix(mix(ringworld_low, ringworld_mid, smoothstep(0.12, 0.45, x)), ringworld_high, smoothstep(0.5, 0.85, x));
+    A = mix(A, ringworld_ocean * mix(1.35, 0.7, clamp((sea - h) * 5.0, 0.0, 1.0)), water);
+    // The sun stands straight overhead, so the light is leaned a little to bring out the mountains
+    vec3 l = normalize(up + across * 0.55 + along * 0.6);
+    float bright = max(dot(n, l), 0.0) * 1.25;
+    col = A * ringworld_sunColor * (bright * day + 0.035);
+    vec3 wave = normalize(up + 0.35 * (noise(p * 150.0) - 0.5) * along + 0.35 * (noise(p * 150.0 + 40.0) - 0.5) * across);
+    col += ringworld_sunColor * water * day * pow(max(dot(reflect(rd, wave), l), 0.0), 70.0) * 0.45;
+    if (ringworld_cities > 0.0) {
+      vec3 g = floor(vec3(atan(p.y, p.x), p.z, 0) * (hit < 0.12 ? 1600.0 : hit < 0.4 ? 560.0 : 170.0)); // smaller blocks close by
+      float busy = smoothstep(0.45, 0.62, noise(p * 9.0 + 5.0)) * (1.0 - water) * (1.0 - x);
+      col += ringworld_cityColor * step(1.0 - 0.5 * busy, hash(g)) * (0.5 + 0.7 * hash(g + 300.0)) * ringworld_cities * (1.0 - day);
+    }
+    float over = mix(0.82, 0.3, ringworld_clouds), cl = ringworld_clouds > 0.0 ? smoothstep(over - 0.08, over + 0.08, m.b) * smoothstep(0.1, 0.5, hit) : 0.0;
+    col = mix(col, ringworld_sunColor * (0.95 * day + 0.03), cl * 0.9);
+    if (wall) {
+      // Plates with seams between them, a bright rail on top, and dirt near the ground
+      float y = (1.0 - length(p.xy)) / tall, u = atan(p.y, p.x) * 14.0, px = hit / (focal * gMin);
+      float seam = max(step(abs(fract(u) - 0.5) / 14.0, px * 0.7), step(abs(fract(y * 3.0) - 0.5) * tall / 3.0, px * 0.7));
+      col = ringworld_wall * ringworld_sunColor * day * (0.3 + 0.35 * y + 0.16 * hash(floor(vec3(u + 0.5, y * 3.0 + 0.5, 2.0)))) * (1.0 - 0.45 * seam * smoothstep(1.6, 0.3, hit)) * (y > 0.93 ? 1.7 : 1.0);
+    }
+  } else col = sky(normalize(uCam * vec3(bgUV, -focal)), focal, true) * (1.0 - 0.8 * f * lit);
+  col = mix(col, ringworld_hazeColor * (0.85 * lit + 0.02), f);
+  float near = -dot(ro, rd), b = length(ro + rd * near), size = 0.07 * ringworld_sun;
+  if (ringworld_sun > 0.0 && near > 0.0 && (hit < 0.0 || hit > near)) col = mix(col + ringworld_sunColor * (0.8 * exp(-(b - size) * 16.0) + 0.15 * exp(-b * 3.5)), ringworld_sunColor * 1.6, step(b, size));
+  return col;
+}
+#endif
+
+// ------------------------------------------------------------------ merger
+#if SCALE == 11
+// A tail of stars, thrown off along a widening curve. `q` is relative to its galaxy, with +x pointing away from the other one
+float tailAt(vec2 q, float size) {
+  float a = mod(atan(q.y, q.x) + 0.7, TAU), end = 0.8 + 3.0 * merger_reach, x = a / end;
+  if (x > 1.0) return 0.0;
+  float w = size * (0.09 + 0.12 * x), d = (length(q) - size * (0.62 + 0.42 * a)) / w;
+  return exp(-d * d) * smoothstep(0.0, 0.25, x) * pow(1.0 - x, 0.8);
+}
+vec3 scene(vec2 uv, vec2 bgUV) {
+  float focal = 2.0; vec3 ro = uCam[2] * camera_distance, rd = normalize(uCam * vec3(uv, -focal));
+  vec3 col = sky(normalize(uCam * vec3(bgUV, -focal)), focal, true) * 0.8;
+  float D = merger_distance, sA = 0.72, sB = 0.72 * merger_size, lean = radians(merger_tilt), trA, trB, share = sA / (sA + sB);
+  vec3 cA = vec3(-D * (1.0 - share), 0, 0), cB = vec3(D * share, 0, 0), a = (ro - cA) / sA, b = (ro - cB) / sB, da = rd, db = rd;
+  a.yz = rot(lean * 0.4) * a.yz; da.yz = rot(lean * 0.4) * da.yz;
+  b = rotZ(b, -lean * 0.5); db = rotZ(db, -lean * 0.5); b.yz = rot(-lean) * b.yz; db.yz = rot(-lean) * db.yz;
+  // The second one is a mirror image, turned to a different start
+  vec3 ga = oneGalaxy(a, da, spinOf(), trA), gb = oneGalaxy(rotY(b * vec3(1, 1, -1), 2.0), rotY(db * vec3(1, 1, -1), 2.0), spinOf(), trB);
+  gb = mix(gb, dot(gb, vec3(0.4, 0.4, 0.2)) * merger_second * 1.3, 0.6);
+  vec3 gas = vec3(0); float H = 0.16, ry = abs(rd.y) < 1e-3 ? 1e-3 : rd.y, k0 = (-H - ro.y) / ry, k1 = (H - ro.y) / ry;
+  if (k0 > k1) { float z = k0; k0 = k1; k1 = z; }
+  vec2 s = sphere(ro, rd, 2.6);
+  if (s.x < FAR) {
+    k0 = max(max(k0, s.x), 0.0); k1 = min(k1, s.y);
+    const int N = 26; float dt = (k1 - k0) / float(N), k = k0 + dt * hash(vec3(gPix, 7));
+    if (k1 > k0) for (int i = 0; i < N; i++, k += dt) {
+      vec3 p = ro + rd * k; float thin = exp(-p.y * p.y / 0.0036), x = clamp((p.x - cA.x) / D, 0.0, 1.0);
+      if (thin < 0.02) continue;
+      float tail = (tailAt(-(p - cA).xz, sA) + tailAt((p - cB).xz, sB)) * merger_tails;
+      float bend = (p.z - 0.16 * sin(x * PI)) / 0.13, bridge = exp(-bend * bend) * smoothstep(0.0, 0.2, x) * smoothstep(1.0, 0.8, x) * merger_bridge * 0.8;
+      float d = (tail + bridge) * thin; if (d < 0.01) continue;
+      float n = fbm(p * 5.0 + 3.0, 4.0), knot = smoothstep(0.62, 0.78, noise(p * 13.0)) * merger_burst;
+      gas += (mix(merger_tail, galaxy_core, bridge * 0.4) * (0.15 + 1.5 * smoothstep(0.3, 0.75, n)) + galaxy_knot * knot * 1.6) * d * dt * 5.5;
+    }
+  }
+  // Single stars in the tails
+  float pl = -ro.y / ry; vec3 p = ro + rd * pl, h = hash3(vec3(floor(p.xz * 60.0), 33));
+  if (pl > 0.0) gas += mix(merger_tail, vec3(1), 0.6) * step(h.x, 0.22 * merger_burst * (tailAt(-(p - cA).xz, sA) + tailAt((p - cB).xz, sB)) * merger_tails) * (0.2 + 0.7 * h.y);
+  bool first = length(ro - cA) < length(ro - cB);
+  vec3 both = first ? ga + gb * mix(trA, 1.0, 0.2) : gb + ga * mix(trB, 1.0, 0.2);
+  return col * mix(trA * trB, 1.0, 0.2) + both + gas;
+}
+#endif
+
+// ---------------------------------------------------------------- wormhole
+#if SCALE == 12
+// What is on the other side: its own gas, stars, a sun and a planet
+vec3 farSky(vec3 d, float focal) {
+  d = rotY(d, TAU * turn * animation_spin);
+  float n = fbm(warp(d * 1.7 + 50.0, 0.7), 5.0), x = smoothstep(0.34, 0.8, n) * wormhole_gas;
+  vec3 col = wormhole_deep * 0.35 + ramp3(wormhole_deep, wormhole_mid, wormhole_light, clamp(x, 0.0, 1.0)) * x * 1.1;
+  col += (lensedStars(d.zxy, focal * 0.35, 13.0, 7.0, wormhole_stars * 0.6) * 0.8 + lensedStars(d.zxy, focal * 0.3, 7.0, 8.0, wormhole_stars * 0.5)) * (1.0 - 0.5 * min(x, 1.0));
+  vec3 S = normalize(vec3(-0.34, 0.24, 1.0)), P = normalize(vec3(0.24, -0.12, 1.0)); float a = acos(clamp(dot(d, S), -1.0, 1.0));
+  col += wormhole_sun * mix(wormhole_light, vec3(1), 0.5) * (2.5 * smoothstep(0.075, 0.06, a) + 0.7 * exp(-a * 8.0));
+  float r = 0.36 * wormhole_planet, c = dot(d, P); vec3 q = (d - P * c) / max(sin(r), 1e-3);
+  if (r > 0.01 && c > 0.0 && dot(q, q) < 1.0) {
+    vec3 m = q - P * sqrt(1.0 - dot(q, q)); float band = noise(vec3(3.0, m.y * 7.0 + 1.5 * noise(m * 3.0), 1.0));
+    col = wormhole_planetColor * mix(0.45, 1.25, band) * (1.2 * max(dot(m, normalize(S * 0.4 + vec3(-0.75, 0.45, -0.5))), 0.0) + 0.04);
+  }
+  return col;
+}
+// Rays follow the shape of an Ellis wormhole: `l` is the way through, zero in the middle, and never ends in a point
+vec3 scene(vec2 uv, vec2 bgUV) {
+  float focal = 2.0, b = wormhole_size, half_ = wormhole_tunnel * 0.5, l = camera_distance; vec3 er = uCam[2], rd = normalize(uCam * vec3(uv, -focal));
+  float p = dot(rd, er), vt = length(rd - er * p), o = max(l - half_, 0.0), r = sqrt(b * b + o * o), h = r * vt, phi = 0.0; vec3 et = vt > 1e-5 ? (rd - er * p) / vt : uCam[1];
+  float far = l + 1.0;
+  for (int i = 0; i < 220; i++) {
+    if (abs(l) > far && p * l > 0.0) break;
+    float ds = 0.045 * r; o = sign(l) * max(abs(l) - half_, 0.0); r = sqrt(b * b + o * o);
+    p += h * h * o / (r * r * r * r) * ds * 0.5; l += p * ds;
+    o = sign(l) * max(abs(l) - half_, 0.0); r = sqrt(b * b + o * o);
+    p += h * h * o / (r * r * r * r) * ds * 0.5; phi += h / (r * r) * ds;
+  }
+  vec3 e1 = er * cos(phi) + et * sin(phi), e2 = et * cos(phi) - er * sin(phi), d = normalize(e1 * p * sign(l) + e2 * h / r), col;
+  // The mouth really shows all of the other sky at once, far too small to see. Here it shows a third of it
+  if (l < 0.0) { float seen = (phi + atan(h / r, abs(p))) * 0.3; d = er * cos(seen) + et * sin(seen); }
+  float off = h / b - 1.0, a = atan(dot(et, uCam[1]), dot(et, uCam[0]));
+  float wave = 1.0 + wormhole_shimmer * (noise(vec3(cos(a) * 2.5, sin(a) * 2.5, 0) + vec3(0, 0, 4) + 0.8 * vec3(cos(TAU * t), sin(TAU * t), 0)) - 0.5) * 2.0;
+  if (l < 0.0) {
+    d = normalize(d + wormhole_shimmer * 0.12 * sin(vec3(d.yzx * 9.0) + TAU * t));
+    col = background(d, farSky(d, focal));
+  } else {
+    col = lensedStars(d, focal, 26.0, 0.0, stars_density * 0.6) * 0.7 + lensedStars(d, focal, 12.0, 1.0, stars_density * 0.6);
+    if (stars_galaxies > 0.0) col += galaxyLayer(d, 5.0, 5.0, stars_galaxies * 0.6, 0.6, mix(nebula_mid, nebula_core, 0.3), nebula_mid);
+    if (nebula_density > 0.0) { vec4 n = texture(uSkyCube, d); col = col * (1.0 - n.a * 0.7) + n.rgb; }
+    col = background(d, col);
+  }
+  return col + wormhole_rimColor * wormhole_rim * wave * (1.3 * exp(-abs(off) * 22.0) + 0.35 * exp(-abs(off) * 5.0));
 }
 #endif
 

@@ -1,0 +1,10 @@
+name: Golden gate
+about: A bright gate in a red cloud, with a blue sky behind it
+seed: 1889
+scale: wormhole
+style: { mode: ramp, pixel: 3, palette: ["#0A070C", "#4A1424", "#2F5AA8", "#F0A048", "#FFF2CC"], dither: bayer8 }
+camera: { distance: 2.9, yaw: -16, pitch: -8, roll: 10 }
+wormhole: { size: 0.9, tunnel: 0.6, rim: 1.2, planet: 0.7, sun: 1, gas: 0.8, deep: "#142A5A", mid: "#2F5AA8", light: "#FFF2CC", planetColor: "#F0A048", rimColor: "#FFC878" }
+nebula: { density: 0.6, coverage: 0.5, outer: "#1C0A12", mid: "#6A1C2C", core: "#F0A048" }
+stars: { tint: 0 }
+animation: { spin: 0, duration: 12, camera: drift, cameraSpeed: 1, cameraReach: 0.6 }

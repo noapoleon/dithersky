@@ -1,9 +1,9 @@
 name: Quasar
-about: A feeding black hole firing two jets, in smooth colour
+about: A feeding black hole firing two jets, in teal and orange
 seed: 29
 scale: blackhole
-style: { mode: smooth, pixel: 1 }
+style: { mode: ramp, pixel: 3, dither: bayer8, palette: ["#050A0C", "#0A3338", "#13807A", "#FF7A2E", "#FFEBC4"] }
 camera: { distance: 5.6, pitch: 22, roll: 20 }
-blackhole: { jets: 1.2, outer: 11, hot: "#F4F8FF", mid: "#8FB0FF", cool: "#4A2A9A", jet: "#9CC4FF" }
-nebula: { density: 0.4, coverage: 0.5, outer: "#0C1030", mid: "#3A3F8C", core: "#C9B8FF" }
-stars: { density: 0.7, tint: 0.6 }
+blackhole: { jets: 1.2, outer: 11, hot: "#FFEBC4", mid: "#FF7A2E", cool: "#0F5C5C", jet: "#FFB070" }
+nebula: { density: 0.4, coverage: 0.5, outer: "#06181C", mid: "#13666A", core: "#6FD6C4" }
+stars: { density: 0.7, tint: 0.3 }

@@ -1,0 +1,11 @@
+name: The mice
+about: Two galaxies tearing long tails out of each other
+seed: 4676
+scale: merger
+style: { mode: ramp, pixel: 2, palette: ["#070812", "#22265A", "#5A6AC0", "#D8A0B8", "#FFF0D8"], dither: bayer8 }
+camera: { distance: 2.9, pitch: 48, roll: 12 }
+galaxy: { arms: 2, twist: 3, bulge: 0.5, knots: 0.8, core: "#FFF0D8", arm: "#7F8AE0", knot: "#FF8AB0" }
+nebula: { density: 0 }
+merger: { tails: 1.2, reach: 0.75, tilt: 55 }
+stars: { density: 0.5, tint: 0 }
+animation: { spin: 0.5, duration: 12 }

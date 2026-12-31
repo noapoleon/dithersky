@@ -1,0 +1,10 @@
+name: Crab heart
+about: Rings of hot wind around a small, very fast star
+seed: 1731
+scale: pulsar
+style: { mode: ramp, pixel: 3, palette: ["#0A0610", "#401848", "#B02E6A", "#FF9A5A", "#FFF2D0"], dither: bayer8 }
+camera: { distance: 4, pitch: 32, roll: -28 }
+pulsar: { size: 0.13, tilt: 8, beam: 0.8, width: 0.08, field: 0, wind: 1.4, star: "#FFF2D0", beamColor: "#FF9A5A", windColor: "#F0508A" }
+nebula: { density: 0.35, coverage: 0.5, outer: "#1C0C24", mid: "#5A1E50", core: "#B02E6A" }
+stars: { density: 0.4, tint: 0 }
+animation: { spin: 1, duration: 8 }

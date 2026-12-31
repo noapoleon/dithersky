@@ -1,6 +1,7 @@
 // Runs the slow noise once and stores it in textures. scene.glsl only looks them up.
 // BAKE 0: planet, one cube face. 1: nebula, one slice. 2: galaxy disc.
 // 3: sky nebula as seen by the camera. 4: sky nebula in every direction, one cube face.
+// 5: threads of a supernova remnant, one slice. 6: the land of a ring world, unrolled.
 // The offset turns the sky, in world directions: clouds keep their shape wherever the camera looks.
 vec3 turnSky(vec3 d) {
   vec2 a = vec2(nebula_x, nebula_y) * 0.3, c = cos(a), s = sin(a);
@@ -56,4 +57,19 @@ void main() {
 }
 #elif BAKE == 4
 void main() { outColor = skyNebula(faceDir()); }
+#elif BAKE == 5
+uniform float uSlice;
+void main() {
+  vec3 x = vec3(gl_FragCoord.xy / uSize, uSlice) * 2.0 - 1.0;
+  if (dot(x, x) > 1.08) { outColor = vec4(0); return; }
+  outColor = vec4(shell(x * 2.6), noise(x * 3.4 + 40.0), 0, 1);
+}
+#elif BAKE == 6
+void main() {
+  // The ring unrolled: once around from left to right, and from rim to rim
+  vec2 q = gl_FragCoord.xy / uSize; float a = TAU * q.x;
+  vec3 p = vec3(cos(a), sin(a), (q.y - 0.5) * ringworld_width);
+  float h = land(p), hi = floor(h * 64.0) / 64.0;
+  outColor = vec4(hi, h - hi, fbm(warp(p * vec3(4.0, 4.0, 7.0) + 30.0, 0.5), 5.0), ridged(p * 24.0, 5.0));
+}
 #endif

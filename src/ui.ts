@@ -1,15 +1,17 @@
 // What is inside the panels: object settings, presets, maths, YAML, sharing, random and shortcuts.
 import { FUNCTIONS, SCHEMA } from './schema.ts';
 import { MAX_FRAMES, gifLength } from './recipe.ts';
-import { FEATURED, PRESETS, type Preset } from './presets.ts';
+import { KINDS, presetsOf, type Kind } from './presets.ts';
+import { turnScope } from './card.ts';
 import type { ShaderError } from './renderer.ts';
-import { thingsFor } from './layout.ts';
-import { choice, h, key } from './dom.ts';
+import { isOn, thingsFor } from './layout.ts';
+import { choice, group, h, key } from './dom.ts';
 import { knob, layerSwitch, lightPad, type KnobHost, type Widget } from './controls-ui.ts';
 import { skin, unskin } from './metal.ts';
 import { glow } from './glow.ts';
 import { ASPECT_LABELS, SURPRISE, type Aspect } from './random.ts';
 import { COLOR_SETS } from './colors.ts';
+import { REPO } from './sign.ts';
 
 export interface PanelHost extends KnobHost {
   text(): string;
@@ -27,17 +29,29 @@ export interface PanelHost extends KnobHost {
   copy(kind: 'link' | 'yaml' | 'string'): void;
   /** Returns what went wrong, or null. */
   importText(text: string): Promise<string | null>;
-  photo(): void;
+  saver(): void;
+  /** Starts saving, or stops it. */
+  save(kind: 'card'): void;
+  /** The ID card of the current recipe. Null while something is being saved. */
+  card(note?: string): HTMLCanvasElement | null;
+  /** Draws the picture on a large card as it is `seconds` further on. */
+  moveCard(card: HTMLCanvasElement, seconds: number): void;
+  /** A page has grown or shrunk. */
+  resized(): void;
+  give(c: HTMLCanvasElement, name: string, how: 'save' | 'copy'): void;
+  /** A tab was chosen: squeezes the case, and runs `then` while it is small. */
+  turn(then: () => void): void;
   shut(): void;
 }
 
 /** Panels that are not about one object. */
 export const TOOLS: Record<string, { label: string; pages: [string, string][]; wide?: boolean }> = {
   presets: { label: 'Presets', pages: [['presets', 'Pictures'], ['quick', 'Quick settings']] },
+  card: { label: 'ID card', pages: [['card', 'ID card']] },
   maths: { label: 'Maths', pages: [['maths', 'Formulas'], ['yaml', 'YAML'], ['reference', 'What you can use']], wide: true },
   share: { label: 'Share', pages: [['share', 'Share'], ['import', 'Import']] },
   random: { label: 'Random', pages: [['random', 'Random']] },
-  help: { label: 'Shortcuts', pages: [['help', 'Shortcuts']] },
+  help: { label: 'Help', pages: [['help', 'Shortcuts'], ['about', 'About']] },
 };
 
 const REFERENCE: [string, string][] = [
@@ -56,9 +70,11 @@ const REFERENCE: [string, string][] = [
 const SHORTCUTS: [string, string][] = [
   ['Drag, or middle mouse', 'Orbit'], ['Shift + drag', 'Pan'], ['Wheel, or Ctrl + drag', 'Zoom'], ['1 / 3 / 7', 'Front, right and top view'], ['Home, or numpad .', 'Reset the view'],
   ['G / R / S', 'Move, rotate or scale the chosen object'], ['then X / Y', 'Lock to one axis'], ['then a number', 'Set an exact amount'], ['then Shift / Ctrl', 'Fine control / snap to steps'], ['then click or Enter / Esc', 'Keep / cancel'],
-  ['C, or 0', 'Camera mode'], ['P', 'Picture mode: hide every panel'], ['N', 'Open or close the settings panel'], ['Tab, in the view', 'Edit the maths'], ['Esc', 'Send the panel back'],
-  ['Space', 'Play or pause'], ['M', 'Sounds on or off'], ['Ctrl + S / Ctrl + G', 'Save PNG / GIF'], ['Ctrl + Z / Ctrl + Shift + Z', 'Undo / redo'],
+  ['C, or 0', 'Photo mode: frame it and save it'], ['P', 'Hide every panel'], ['N', 'Open or close the settings panel'], ['Tab, in the view', 'Edit the maths'], ['Esc', 'Send the panel back'],
+  ['Space', 'Play or pause'], ['M', 'Sounds on or off'], ['Ctrl + S / Ctrl + G', 'Save a PNG / GIF right away'], ['Ctrl + Z / Ctrl + Shift + Z', 'Undo / redo'],
 ];
+
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 export class Panel {
   /** An object id from layout.ts, or a key of TOOLS. */
@@ -68,18 +84,20 @@ export class Panel {
   private root: HTMLElement;
   private host: PanelHost;
   private refreshers: (() => void)[] = [];
-  private more = false;
+  private kind: Kind = 'best';
   private aspects = new Set<Aspect>(['colors']);
 
   constructor(root: HTMLElement, host: PanelHost) { this.root = root; this.host = host; }
 
-  private describe(): { label: string; wide?: boolean; pages: [string, string][]; items: string[][] } {
+  private describe(): { label: string; wide?: boolean; pages: [string, string][]; items: string[][]; layers?: (string | undefined)[] } {
     const t = TOOLS[this.shown];
     if (t) return { ...t, items: [] };
     const thing = thingsFor(this.host.recipe().scale).find((x) => x.id === this.shown)!;
-    return { label: thing.label, pages: thing.pages.map((p, i) => [String(i), p.label]), items: thing.pages.map((p) => p.items) };
+    return { label: thing.label, pages: thing.pages.map((p, i) => [String(i), p.label]), items: thing.pages.map((p) => p.items), layers: thing.pages.map((p) => p.layer) };
   }
   exists(id: string): boolean { return id in TOOLS || thingsFor(this.host.recipe().scale).some((t) => t.id === id); }
+  /** What G, R and S act on for the page that is showing. */
+  get target(): string | undefined { const t = thingsFor(this.host.recipe().scale).find((x) => x.id === this.shown); return t?.pages[this.page]?.target ?? t?.target; }
   get current(): string { return this.describe().pages[this.page]?.[0] ?? ''; }
 
   show(id: string, page?: string): void {
@@ -100,16 +118,17 @@ export class Panel {
     this.root.dataset.shown = this.shown;
     const id = d.pages[this.page]![0], items = d.items[this.page], knobs = items?.filter((i) => i.includes('.')) ?? [];
     const plate = h('div', { class: 'plate' }, h('header', { class: 'title' }, h('h2', { class: 'display amber' }, d.label),
-      ...(knobs.length ? [key('', () => this.host.randomizeKnobs(knobs), { icon: 'dice', id: 'panel-dice', tip: 'Random values for this page' })] : []),
-      key('', () => this.host.shut(), { icon: 'close', id: 'panel-shut', tip: 'Send the panel back' })));
-    const body = h('div', { class: 'body' });
+      group('set heads', ...(knobs.length ? [key('', () => this.host.randomizeKnobs(knobs), { icon: 'dice', id: 'panel-dice', tip: 'Random values for this page' })] : []),
+      key('', () => this.host.shut(), { icon: 'close', id: 'panel-shut', tip: 'Send the panel back' }))));
+    const body = h('div', { class: 'body' }), foot = h('footer', { class: 'foot' });
     if (d.pages.length > 1) {
-      const c = choice('Page', d.pages, (p) => { this.show(this.shown, p); this.root.querySelector<HTMLElement>('.pages [aria-pressed=true]')?.focus(); });
+      const c = choice('Page', d.pages, (p) => { if (p === id) return; c.show(p); const was = this.shown; this.host.turn(() => { if (this.shown !== was) return; this.show(was, p); this.root.querySelector<HTMLElement>('.pages [aria-pressed=true]')?.focus({ preventScroll: true }); }); });
       c.show(id); c.el.classList.add('pages');
-      body.append(c.el);
+      d.layers?.forEach((layer, i) => { if (!layer) return; const led = h('i', { class: 'lamp led' }); c.el.children[i]!.append(led); this.refreshers.push(() => led.classList.toggle('off', !isOn(this.host.recipe(), layer))); });
+      foot.append(c.el);
     }
     const content = items ? this.knobs(items) : this.tool(id);
-    body.append(h('div', { class: 'content', scroll: () => glow(this.root) }, ...content)); plate.append(body);
+    body.append(h('div', { class: 'content', scroll: () => glow(this.root) }, ...content)); plate.append(body, foot);
     this.root.append(plate);
     this.refresh();
   }
@@ -132,7 +151,7 @@ export class Panel {
       if (item === '!pad') { add('sliders', this.use(lightPad(this.host))); continue; }
       if (item === '!sets') { tray = null; out.push(...this.colorSets()); continue; }
       if (item === '!gif') { tray = null; out.push(this.gifNote()); continue; }
-      if (item === '!photo') { tray = null; out.push(h('div', { class: 'keys' }, key('Camera mode', () => this.host.photo(), { icon: 'camera', tip: 'Crop and frame the picture' }))); open = null; continue; }
+      if (item === '!saver') { tray = null; open = null; out.push(h('div', { class: 'offer' }, key('Screensaver', () => this.host.saver(), { id: 'saver', tip: 'Full screen, with the camera moving' }), h('p', { class: 'hint' }, 'Full screen, no panels, always moving. Click or press Escape to leave.'))); continue; }
       if (item.startsWith('!')) { add('loose', this.use(layerSwitch(this.host, item.slice(1)))); continue; }
       const [sk, k] = item.split('.') as [string, string], w = knob(this.host, sk, k), kind = SCHEMA[sk]!.params[k]!.kind;
       this.refreshers.push(w.refresh);
@@ -150,7 +169,7 @@ export class Panel {
     return p;
   }
   private colorSets(): HTMLElement[] {
-    return [h('span', { class: 'label' }, 'Colour sets, for the whole scene'), h('div', { class: 'sets' }, ...COLOR_SETS.map(([name, colors]) => {
+    return [h('span', { class: 'label' }, 'Colour sets, for the whole scene'), group('sets', ...COLOR_SETS.map(([name, colors]) => {
       const b = key(name, () => this.host.colorSet(colors), { tip: `Colour everything with ${name}` });
       b.prepend(h('span', { class: 'swatch' }, ...colors.map((c) => h('i', { style: `background:${c}` }))));
       return b;
@@ -158,19 +177,59 @@ export class Panel {
   }
 
   private tool(id: string): Node[] {
-    return ({ presets: () => this.presets(), quick: () => this.quick(), maths: () => this.maths(), yaml: () => this.yaml(), reference: () => this.reference(), share: () => this.share(), import: () => this.import(), random: () => this.random(), help: () => this.help() } as Record<string, () => Node[]>)[id]!();
+    return ({ card: () => this.card(), about: () => this.about(), presets: () => this.presets(), quick: () => this.quick(), maths: () => this.maths(), yaml: () => this.yaml(), reference: () => this.reference(), share: () => this.share(), import: () => this.import(), random: () => this.random(), help: () => this.help() } as Record<string, () => Node[]>)[id]!();
   }
 
   private presets(): Node[] {
-    const grid = (list: Preset[]): HTMLElement => h('div', { class: 'presets' }, ...list.map((p) =>
-      h('button', { type: 'button', 'data-tip': p.about || `Load ${p.name}`, click: () => this.host.loadPreset(p.text) },
-        skin(h('span', { class: 'shot' }, h('img', { src: `./thumbs/${p.id}.png`, alt: '', width: 160, height: 160, loading: 'lazy' })), 'shot'), h('span', {}, p.name))));
-    const rest = grid(PRESETS.filter((p) => !FEATURED.includes(p.id)));
-    rest.hidden = !this.more;
-    const more = key(this.more ? 'Fewer presets' : 'More presets', () => { this.more = !this.more; rest.hidden = !this.more; more.querySelector('span')!.textContent = this.more ? 'Fewer presets' : 'More presets'; more.setAttribute('aria-expanded', String(this.more)); });
-    more.setAttribute('aria-expanded', String(this.more));
-    return [grid(PRESETS.filter((p) => FEATURED.includes(p.id))), rest, h('div', { class: 'keys' }, more)];
+    const grid = h('div', { class: 'presets' }), show = (kind: Kind): void => {
+      this.kind = kind; kinds.show(kind);
+      // In a low window the kinds are one long row: keep the chosen one in the middle
+      const on = kinds.el.querySelector<HTMLElement>('[aria-pressed=true]'); if (on) kinds.el.scrollLeft = on.offsetLeft - kinds.el.offsetLeft - (kinds.el.clientWidth - on.offsetWidth) / 2;
+      grid.replaceChildren(...presetsOf(kind).map((p) => skin(h('button', { type: 'button', 'data-tip': p.about || `Load ${p.name}`, click: () => this.host.loadPreset(p.text) },
+        skin(h('span', { class: 'shot' }, h('img', { src: `./thumbs/${p.id}.png`, alt: '', width: 160, height: 160, loading: 'lazy' })), 'shot'), h('span', { class: 'name' }, p.name)), 'card')));
+    }, kinds = choice<Kind>('Kind of preset', KINDS, (k) => { show(k); this.host.resized(); });
+    kinds.el.classList.remove('joined'); kinds.el.classList.add('kinds');
+    kinds.el.addEventListener('wheel', (e) => { if (kinds.el.scrollWidth > kinds.el.clientWidth + 6 && !e.deltaX) { e.preventDefault(); kinds.el.scrollLeft += e.deltaY; } }, { passive: false });
+    show(this.kind);
+    return [kinds.el, grid];
   }
+
+  private card(): Node[] {
+    const box = skin(h('div', { class: 'shot card' }), 'shot');
+    let seen = '', wait = 0, made: HTMLCanvasElement | null = null, last = 0, opened = 0;
+    const draw = (): void => { if (!box.isConnected) return; made = this.host.card(); if (made) { made.className = 'pic'; box.replaceChildren(made); } else seen = ''; };
+    this.refreshers.push(() => { const t = this.host.text(); if (t !== seen) { seen = t; clearTimeout(wait); wait = window.setTimeout(draw, box.firstChild ? 250 : 0); } });
+    // The drawing of the place turns slowly, here and on the large card. On the large one the picture moves too
+    const large = h('canvas', { class: 'large', width: 1200, height: 630 }), view = h('dialog', { id: 'big-card', 'aria-label': 'ID card', click: () => view.close() }, large, key('Close', () => view.close(), { icon: 'close', id: 'card-close' }));
+    view.addEventListener('keydown', (e) => e.stopPropagation()); // Escape closes the card, and nothing under it
+    view.addEventListener('close', () => view.remove());
+    const run = (now: number): void => {
+      if (!box.isConnected) { view.remove(); return; }
+      requestAnimationFrame(run);
+      if (!made || now - last < (view.open ? 40 : 66) || document.hidden || (still.matches && last)) return;
+      last = now; turnScope(made, this.host.recipe(), (now / 12000) % 1);
+      if (view.open) { large.getContext('2d')!.drawImage(made, 0, 0); if (!still.matches) this.host.moveCard(large, (now - opened) / 1000); }
+    };
+    requestAnimationFrame(run);
+    const enlarge = (): void => {
+      if (!made) return;
+      // Above its own size the card grows in halves, which keeps every pixel square
+      const fit = Math.min((innerWidth - 24) / 1200, (innerHeight - 96) / 630), k = fit >= 1 ? Math.floor(fit * 2) / 2 : fit;
+      large.style.width = `${Math.round(1200 * k)}px`; large.style.imageRendering = fit >= 1 ? 'pixelated' : 'auto';
+      large.getContext('2d')!.drawImage(made, 0, 0); opened = performance.now(); document.body.append(view); view.showModal();
+    };
+    const name = `${this.host.recipe().name} card`, give = (how: 'save' | 'copy') => (): void => { if (made) this.host.give(made, name, how); };
+    return [box, h('div', { class: 'keys' }, key('Save card', give('save'), { skin: 'main', icon: 'save', id: 'card-save' }), key('Enlarge', enlarge, { id: 'card-large', tip: 'See the card as large as the screen allows' }), key('Copy', give('copy'), { id: 'card-copy', tip: 'Copy the card as an image' }), Object.assign(key('Save GIF', () => this.host.save('card'), { id: 'card-gif', job: 'card', tip: 'The card with a moving picture' }))),
+      h('p', { class: 'hint' }, '1200 × 630 pixels, the size most sites show for a shared picture. The GIF moves, at half that size. The facts come from the seed and the settings.')];
+  }
+
+  private about(): Node[] {
+    const link = (text: string, href: string): HTMLElement => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+    return [h('p', {}, `Dithersky ${__VERSION__}`), h('p', { class: 'hint' }, 'Planets, nebulae and galaxies from maths and shaders. Made by Noapoleon. The pictures you make are yours.'),
+      h('div', { class: 'keys' }, key('Star on GitHub', () => window.open(REPO, '_blank', 'noopener'), { id: 'star' })),
+      h('p', {}, link('Report a problem', `${REPO}/issues`)), h('p', {}, link('License: PolyForm Noncommercial', `${REPO}/blob/main/LICENSE`)), h('p', {}, link('Fonts and libraries', './licenses.txt'))];
+  }
+
   private quick(): Node[] {
     const r = this.host.recipe(), out: Node[] = [];
     for (const [sk, sec] of Object.entries(SCHEMA)) {
@@ -219,7 +278,7 @@ export class Panel {
   }
 
   private share(): Node[] {
-    const row = (kind: 'link' | 'string' | 'yaml', label: string, about: string): Node[] => [h('div', { class: 'offer' }, key(label, () => this.host.copy(kind), { id: `copy-${kind}`, icon: kind === 'link' ? 'link' : undefined, skin: kind === 'link' ? 'main' : 'key' }), h('p', { class: 'hint' }, about))];
+    const row = (kind: 'link' | 'string' | 'yaml', label: string, about: string): Node[] => [h('div', { class: 'offer' }, key(label, () => this.host.copy(kind), { id: `copy-${kind}`, icon: kind === 'link' ? 'link' : undefined, skin: kind === 'link' ? 'main' : 'flat' }), h('p', { class: 'hint' }, about))];
     return [...row('link', 'Copy link', 'Opens this picture in the generator. It holds the whole recipe.'), ...row('string', 'Copy string', 'The same recipe as one short piece of text, to paste in Import.'),
       ...row('yaml', 'Copy YAML', 'Readable text you can edit.'), h('div', { class: 'offer' }, key('Save file', () => this.host.saveFile()), h('p', { class: 'hint' }, 'The YAML as a file.'))];
   }
@@ -241,6 +300,6 @@ export class Panel {
       h('div', { class: 'offer' }, key('Everything', () => this.host.randomAll(), { skin: 'main', icon: 'dice', id: 'random-all' }), h('p', { class: 'hint' }, 'A completely new object, at any scale.')),
       h('div', { class: 'offer' }, key('Surprise me', () => this.host.randomize(SURPRISE), { id: 'random-surprise' }), h('p', { class: 'hint' }, 'Keeps the scale, camera and pixel style.')),
       h('div', { class: 'offer' }, key('New seed', () => this.host.randomSeed(), { id: 'random-seed' }), h('p', { class: 'hint' }, 'The same settings, a different place.')),
-      h('span', { class: 'label' }, 'Only change what is pressed in'), h('div', { class: 'aspects' }, ...keys), h('div', { class: 'keys' }, chosen)];
+      h('span', { class: 'label' }, 'Only change what is pressed in'), group('aspects', ...keys), h('div', { class: 'keys' }, chosen)];
   }
 }

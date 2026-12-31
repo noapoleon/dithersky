@@ -2,7 +2,8 @@ name: Forge world
 about: Black crust split by glowing cracks
 seed: 31
 scale: orbit
-style: { mode: ramp, pixel: 5, palette: ["#08070B", "#2A1018", "#7A1D12", "#E2521B", "#FFB13B", "#FFF1C2"] }
+style: { mode: ramp, pixel: 3, palette: ["#08070B", "#2A1018", "#7A1D12", "#E2521B", "#FFB13B", "#FFF1C2"] }
+camera: { distance: 2.7, roll: 10, x: 0.2, y: -0.1 }
 light: { azimuth: -55, elevation: 20, intensity: 0.8 }
 body: { seaLevel: 0, iceCaps: 0, relief: 0.4, low: "#2B2225", mid: "#3B2F30", high: "#584A48" }
 clouds: { cover: 0 }

@@ -1,0 +1,9 @@
+name: The way through
+about: A wormhole, with another sun and another planet on the far side
+seed: 2014
+scale: wormhole
+style: { mode: ramp, pixel: 3, palette: ["#070910", "#2A1A4A", "#8A3A7A", "#F08A6A", "#FFE6B0", "#FFFFFF"], dither: bayer8 }
+camera: { distance: 2.7 }
+nebula: { density: 0 }
+stars: { density: 0.8, tint: 0 }
+animation: { spin: 0, duration: 10, camera: drift, cameraSpeed: 1, cameraReach: 1 }

@@ -1,0 +1,10 @@
+name: Rust arch
+about: A dry, narrow ring with tall walls and long nights
+seed: 88
+scale: ringworld
+style: { mode: ramp, pixel: 3, palette: ["#0A0708", "#3A1518", "#9A3A24", "#E8904A", "#FFE6B8"], dither: bayer4 }
+camera: { distance: 4, pitch: -20, yaw: 14, roll: -6 }
+ringworld: { width: 0.32, relief: 0.2, seaLevel: 0.3, walls: 1, clouds: 0, haze: 0.35, nights: 2, cities: 0.9, ocean: "#3A1518", low: "#8A3A24", mid: "#C8683A", high: "#FFD8A0", hazeColor: "#E8904A", wall: "#9A6A5A" }
+nebula: { density: 0.4, coverage: 0.5, outer: "#1C0A10", mid: "#6A2024", core: "#E8904A" }
+stars: { tint: 0 }
+animation: { spin: 1, duration: 20 }

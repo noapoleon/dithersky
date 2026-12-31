@@ -2,7 +2,8 @@ name: Dead moon
 about: Airless, grey and full of craters
 seed: 5
 scale: orbit
-style: { mode: ramp, pixel: 4, palette: ["#0B0B0E", "#2B2C33", "#5F616B", "#A3A4AA", "#E9E7E1"], dither: bayer8 }
+style: { mode: ramp, pixel: 2, palette: ["#0B0B0E", "#2B2C33", "#5F616B", "#A3A4AA", "#E9E7E1"], dither: bayer8 }
+camera: { distance: 2.3, x: 0.3, y: -0.25 }
 light: { azimuth: 62, elevation: 18, intensity: 1.5, ambient: 0.01 }
 body: { seaLevel: 0, iceCaps: 0, relief: 0.35, low: "#6E6C6A", mid: "#A6A39E", high: "#D8D5CE" }
 clouds: { cover: 0 }

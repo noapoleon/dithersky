@@ -1,0 +1,10 @@
+name: Torn veil
+about: Thin threads of gas, all that is left after ten thousand years
+seed: 5148
+scale: remnant
+style: { mode: smooth, pixel: 2 }
+camera: { distance: 3.8, pitch: -20, yaw: 40 }
+remnant: { radius: 1.25, thickness: 0.2, brightness: 0.9, filaments: 1, lumps: 1.1, warp: 1, rim: 0.35, glow: 0.12, star: 0.5, inner: "#4AE0C8", mid: "#5A9AE8", outer: "#F0506A", rimColor: "#3A4AC0" }
+nebula: { density: 0 }
+stars: { density: 0.6 }
+animation: { spin: 0.25, duration: 12 }

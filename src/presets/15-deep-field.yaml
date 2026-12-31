@@ -2,5 +2,7 @@ name: Deep field
 about: A galaxy cluster heavy enough to bend the light behind it
 seed: 51
 scale: cluster
-style: { mode: smooth, pixel: 1 }
+style: { mode: smooth, pixel: 2 }
 cluster: { density: 0.75, lens: 0.42, giant: 0.55, web: 0.2, haze: 0 }
+# Moving sideways shows the light bend
+animation: { spin: 0, duration: 16, camera: drift, cameraSpeed: 1, cameraReach: 0.6 }

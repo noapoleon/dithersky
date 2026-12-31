@@ -1,8 +1,33 @@
+<div align="center">
+
 # Dithersky
 
-Make planets, nebulae, stars, galaxies and black holes from maths and shaders, as pixel art or in smooth colour. It runs in the browser, with no server and no account.
+**Pixel art planets, stars, galaxies and black holes, made from maths and shaders in your browser.**
 
-![NL-42b](public/thumbs/01-nl-42b.png) ![Low orbit](public/thumbs/02-low-orbit.png) ![Pale blue](public/thumbs/03-pale-blue.png) ![Event horizon](public/thumbs/16-event-horizon.png)
+<img src="docs/nl-42b.gif" width="24%" alt="NL-42b, a red planet with a red moon behind it"> <img src="docs/barred-spiral.gif" width="24%" alt="A violet barred spiral galaxy"> <img src="docs/quasar.gif" width="24%" alt="A teal and orange quasar with two jets"> <img src="docs/cobalt-crescent.gif" width="24%" alt="Cobalt crescent, a blue and gold planet">
+
+### [Open Dithersky](https://dithersky.noalegrand.com)
+
+No account, no install, no server. Free for anything noncommercial.
+
+[Features](#features) · [Run it](#run-it) · [The console](#the-console) · [Recipes](#recipes) · [Code](#code) · [License](#license)
+
+</div>
+
+![The console, with the settings of a planet open next to the picture](docs/console.png)
+
+## Features
+
+| | |
+| --- | --- |
+| **13 kinds of place** | From the ground of a planet to comets, ring worlds, colliding galaxies, black holes and wormholes, all from one seed |
+| **Real pixel art** | Your palette, pixel size and dithering, or smooth colour |
+| **Moving camera** | Orbit, fly over the poles, drift, push in or fly by, always as a perfect loop |
+| **Export** | PNG, GIF and MP4, wallpapers, sprite sheets and ID cards |
+| **Planet of the day** | A new world every day, the same for everyone |
+| **Music** | Six kinds, from calm to arcade, written by the app itself from the seed |
+| **Formulas** | Replace the terrain, clouds and more with your own maths |
+| **Links** | A whole world fits in a link |
 
 ## Run it
 
@@ -27,16 +52,27 @@ The picture fills the screen, and one console sits below it. Press a key and its
 
 | Part | What it does |
 | --- | --- |
-| Info | Name, seed, hints, and the object that `G`, `R` and `S` act on. New seed, and hide everything |
+| Info | Name, kind, seed, and the object that `G`, `R` and `S` act on, with a key for a new seed. On wide windows, made-up facts about the place take turns |
 | Scale | Slide from the ground up to galaxy clusters and black holes |
-| Keypad | One key per object, then style, camera, canvas, motion and presets. A lamp shows whether a layer is on |
-| Controls | Timeline, undo, random, maths, share, shortcuts, sounds, and saving |
+| Keys | Three groups: what is in the scene, how the picture is made, and presets and random. Small lights show which layers are in the picture. Settings roll out above them, with tabs on the bottom bar |
+| Controls | Timeline, photo mode, maths, share, undo, redo, help and sound |
+| Sign | On two rods at the top left: GitHub, photo mode, hiding the panels, and music made from the seed. The planet of the day has its own at the top right |
 
 **Random** rolls a whole new object, or only its shape, colours, light, camera, sky, moons or pixel style. **Maths** has the formulas and the whole recipe as YAML. **Share** copies a link, a short string or YAML, and imports any of them.
 
-## Camera mode
+**Today**, at the top right, is the planet of the day: the date picks it, so everyone gets the same one. Its link looks like `#day=2026-12-31`.
 
-Press `C`. Drag the corners and edges to crop, and drag inside the frame to move it. Choose a fixed ratio (1:1, 5:4, 4:3, 3:2, 16:9, 2:1, 21:9 or your own), turn it on its side, or pick an exact size. The saved PNG or GIF is what the frame shows.
+On a phone, the console folds to one row of keys while a panel is open. Swipe the row for the rest, and pinch the picture to zoom.
+
+## Moving camera
+
+**Motion → Camera** moves the camera while the scene plays: orbit, over the poles, drift, push in or flyby. Every move ends where it began, so GIFs and videos loop. **Screensaver** plays full screen until you click or press `Esc`.
+
+## Photo mode
+
+Every picture is made here. Press the big **Photo mode** key, or `C`. Drag the corners and edges to crop, and drag inside the frame to move it. Choose a fixed ratio (1:1, 4:5, 9:16, 5:4, 4:3, 3:2, 16:9, 2:1, 21:9 or your own), turn it on its side, or pick an exact size. The saved PNG, GIF or video is what the frame shows.
+
+Then choose what to save: a PNG, a looping GIF, a looping MP4, or a sprite sheet for games, with a clear background if you want one. Among the exact sizes are wallpapers for phones, desktops and ultrawide screens. **ID card**, in the keys, makes a card of the place, as a picture or a looping GIF.
 
 ## Formulas
 
@@ -50,7 +86,7 @@ or a full GLSL body that ends in `return`. Any knob is available as `section_nam
 
 ## Scales
 
-Ground, orbit, system, nebula, galaxy, cluster and black hole are separate generators that share one recipe. Switch from orbit to ground and you land on the same planet. Ground view uses a deliberately tiny planet with tall mountains, so you see both the terrain and the curve of the horizon.
+Ground, ring world, orbit, comet, system, pulsar, nebula, remnant, galaxy, merger, cluster, wormhole and black hole are separate generators that share one recipe. The slider has names above and below its line, and each name has its own stop. Switch from orbit to ground and you land on the same planet. Ground view uses a deliberately tiny planet with tall mountains, so you see both the terrain and the curve of the horizon.
 
 ## Controls
 
@@ -58,7 +94,7 @@ These follow Blender. Press `?` in the app for the full list.
 
 - Middle mouse (or drag) to orbit, `Shift` to pan, wheel to zoom
 - `G` `R` `S` to move, rotate or scale the selected object, then `X` / `Y` or a number
-- `C` camera mode, `P` hides every panel, `N` settings, `Tab` maths, `Space` play, `M` sounds on or off
+- `C` photo mode, `P` hides every panel, `N` settings, `Tab` maths, `Space` play, `M` sounds on or off
 - `Ctrl+S` PNG, `Ctrl+G` GIF
 
 ## Recipes
@@ -75,7 +111,7 @@ functions:
   height: fbm(p*2, 6)
 ```
 
-**Share → Copy link** packs the whole recipe into the URL. To add a preset, drop a YAML file in `src/presets` and run `npm run thumbs`. It appears under More, unless you list it in `FEATURED` in `src/presets.ts`.
+**Share → Copy link** packs the whole recipe into the URL. To add a preset, drop a YAML file in `src/presets` and run `npm run thumbs`. It appears under the key for its scale. The ones under Best are listed in `FEATURED` in `src/presets.ts`.
 
 ## Code
 
@@ -89,14 +125,19 @@ functions:
 | `src/shaders/style.glsl` | Palette, dithering, tone |
 | `src/view.ts` | What part of the scene is on screen, and what part is saved |
 | `src/layout.ts` | Which knob sits on which panel |
-| `src/metal.ts` | Draws the console, the case and every key. To restyle the keys, change `hard()` and `draws` |
+| `src/metal.ts` | Draws the console, the case, the icons and every key. The shapes come from `src/solid.ts`: to restyle the keys, change `keycap()` |
 | `src/cabin.ts`, `src/cable.ts` | Move the panels, the lift and its cables |
 | `src/glow.ts`, `src/flicker.ts` | The glow around everything lit, and the jitter of the screens |
-| `src/sound.ts` | Clicks for keys, sliders and switches. All made in code: tune them in `VOICES`, and the loudness in `VOLUME` |
-| `src/photo.ts` | Camera mode |
+| `src/sound.ts`, `src/thock.ts` | Heavy button sounds, generated from measurements of a real keyboard, with no recordings: tune them in `VOICES`, and the loudness in `VOLUME` |
+| `src/score.ts`, `src/music.ts`, `src/sign.ts` | The composer, the player's sound, and the sign at the top left with its player |
+| `src/motion.ts` | Camera moves |
+| `src/daily.ts`, `src/facts.ts`, `src/card.ts` | Planet of the day, the facts about a place, and its ID card |
+| `src/export.ts`, `src/video.ts`, `src/sheet.ts` | GIFs, videos and sprite sheets |
+| `src/photo.ts` | Photo mode: framing, and saving in every format |
+| `src/today.ts` | The planet of the day and its sign |
 | `src/controls.ts` | Blender-style viewport controls |
 
-`npm test` runs the unit tests. `npm run e2e` drives the real interface; it needs Firefox, or set `BROWSER_PATH`. `npm run bench` prints milliseconds per frame for every preset.
+`npm test` runs the unit tests. `npm run e2e` drives the real interface; it needs Firefox, or set `BROWSER_PATH`. `npm run readme-gifs` renders the GIFs above, and `npm run preview-image` redraws the picture that sites show next to a link. `npm run bench` prints milliseconds per frame for every preset.
 
 A formula that uses `t` has to be recomputed on every frame, at a lower resolution. Leave `t` out when nothing needs to move.
 
@@ -108,4 +149,4 @@ Titles use Jersey 10, under the SIL Open Font License (`public/fonts/OFL.txt`). 
 
 The pictures and GIFs you make with it are yours. Use them for anything, including commercial work.
 
-The libraries and fonts it includes keep their own licenses: see `public/licenses.txt`.
+The libraries and fonts it includes keep their own licenses: see `public/licenses.txt`. [DEPENDENCIES.md](DEPENDENCIES.md) lists everything the project uses, and where.
