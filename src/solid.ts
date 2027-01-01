@@ -135,6 +135,10 @@ export const shadow = (b: Buf, x: number, y: number, w: number, h: number, r: nu
 export function vent(b: Buf, x: number, y: number, n: number, h: number): void { for (let i = 0; i < n; i++) { fill(b, x + i * 3, y, 1, h, 1); fill(b, x + i * 3 + 1, y + 1, 1, h, 6.6); } }
 /** Bars between two parts, lying down or standing. */
 export function pipe(b: Buf, x: number, y: number, w: number): void { [5, 7.5, 9, 6, 3.5, 2].forEach((c, j) => fill(b, x, y + j, w, 1, c)); for (const c of [x, x + w - 3]) { fill(b, c, y - 1, 3, 8, 4); fill(b, c, y - 1, 3, 1, 7); fill(b, c, y + 6, 3, 1, 2); } }
+/** A screw head with a cross. */
+export function screw(b: Buf, x: number, y: number): void { plain(b, x, y, 6, 6, 3, 1.5); plain(b, x + 1, y + 1, 4, 4, 2, 7); fill(b, x + 1, y + 2, 4, 1, 2.5); fill(b, x + 2, y + 1, 1, 4, 2.5); dot(b, x + 3, y + 1, 9); }
+/** A piece of polished round rod, standing up. */
+export function post(b: Buf, x: number, y: number, h: number): void { [4, 6, 8, 9.5, 7.5, 6, 5, 3.5, 2.5].forEach((c, i) => fill(b, x + i, y, 1, h, c)); }
 /** A square status light in a dark socket. */
 export function lamp(b: Buf, x: number, y: number, c: Rgb | null): void { plain(b, x, y, 5, 5, 0, 1); fill(b, x + 1, y + 1, 3, 3, c ?? 3); fill(b, x + 1, y + 1, 2, 1, c ? HOT : 4.5); if (c) fill(b, x + 1, y + 3, 3, 1, c === ORANGE ? [226, 104, 34] : c, 0.8); }
 /** How many dots a key covers of the one behind it. */

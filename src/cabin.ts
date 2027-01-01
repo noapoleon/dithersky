@@ -1,6 +1,8 @@
 // The panels. The console and the camera bar slide in from below. The tablet, which holds the settings, comes up
-// from behind the left part of the console and stands on it. It has one size, whatever page it shows.
-import { ART, SKIRT, consoleMetal, paintTo, tabletParts, type Box2 } from './metal.ts';
+// from behind the left part of the console on a lift: two rods in sleeves, with cables between them.
+// It has one size, whatever page it shows.
+import { ART, SKIRT, consoleMetal, liftParts, paintTo, tabletParts, type Box2, type LiftParts } from './metal.ts';
+import { Cable } from './cable.ts';
 import { glow } from './glow.ts';
 import { h } from './dom.ts';
 
@@ -20,7 +22,8 @@ export class Cabin {
   private last = 0;
   /** How far the tablet has come up from behind the console, 0 to 1. */
   private up = 0;
-  private parts: ({ sign: string } & ReturnType<typeof tabletParts>) | null = null;
+  private parts: ({ sign: string; lift: LiftParts } & ReturnType<typeof tabletParts>) | null = null;
+  private cables = [new Cable(3.2, '#585b5f', true), new Cable(1, '#424549'), new Cable(1, '#6d6f72')];
   /** Called on every step of a movement, so the view can follow. */
   private moved: () => void;
   /** Where the part starts that the tablet stands on, in CSS pixels from the top. */
@@ -90,16 +93,30 @@ export class Cabin {
     if (!this.up) return was !== 0;
     const w = Math.round(el.offsetWidth / ART), hh = Math.round(el.offsetHeight / ART), left = Math.round(el.offsetLeft / ART), foot = Math.round((el.offsetTop + el.offsetHeight) / ART), floor = Math.round(this.shoulder() / ART);
     const sink = Math.round((1 - ease(this.up)) * (floor + 9 - foot + hh)), top = foot - hh + sink, sign = `${w}x${hh}`;
-    if (this.parts?.sign !== sign) this.parts = { sign, ...tabletParts(w, hh) };
+    if (this.parts?.sign !== sign) this.parts = { sign, lift: liftParts(), ...tabletParts(w, hh) };
     const { frame, collar } = this.parts, x0 = 3, cw = w + 2 * x0, ch = Math.ceil(innerHeight / ART);
     if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; c.style.width = `${cw * ART}px`; c.style.height = `${ch * ART}px`; }
     c.style.left = `${(left - x0) * ART}px`;
     const g = c.getContext('2d')!;
     g.clearRect(0, 0, cw, ch);
+    const swing = this.lift(g, x0, w, top + hh, floor, still.matches ? 40 : Math.max(1, Math.round(dt / 8)));
     g.drawImage(frame, x0, top);
     if (hh > 84) { const y = top + ((hh - SKIRT) >> 1) - 9; g.drawImage(collar, x0 - 1, y); g.save(); g.translate(x0 + w + 1, 0); g.scale(-1, 1); g.drawImage(collar, 0, y); g.restore(); }
     el.style.transform = sink ? `translateY(${sink * ART}px)` : '';
-    return this.up !== rise || this.up !== was;
+    return swing || this.up !== rise || this.up !== was;
+  }
+  /** Draws the rods and cables between the tablet, which ends at `y`, and the console, which starts at `floor`. Returns whether a cable still swings. */
+  private lift(g: CanvasRenderingContext2D, x0: number, w: number, y: number, floor: number, ticks: number): boolean {
+    if (y >= floor) return false; // it stands on the console, or is still behind it
+    const { post, sleeve, foot } = this.parts!.lift, m = x0 + (w >> 1), a = x0 + 26, b = x0 + w - 35;
+    // Both ends of a cable are out of sight, in the tablet and in the console
+    const ends = [[m, m - 9], [m + 21, m + 16], [m + 25, m + 20]] as const;
+    let move = 0;
+    this.cables.forEach((q, i) => { q.pin(ends[i]![0], floor + 6, ends[i]![1], y - 8); for (let t = 1; t < ticks; t++) q.step(); move = Math.max(move, q.step()); q.draw(g); });
+    for (const at of [m - 15, m + 12]) g.drawImage(foot, at, y - 1);
+    for (const at of [m - 6, m + 17]) g.drawImage(foot, at, floor - 4);
+    for (const at of [a, b]) { g.save(); g.beginPath(); g.rect(at, y - 2, 9, floor + 6 - y); g.clip(); for (let t = y - 2; t < floor + 4; t += 42) g.drawImage(post, at, t); g.restore(); g.drawImage(sleeve, at - 5, Math.max(y, floor - 8)); }
+    return move > 0;
   }
 }
 

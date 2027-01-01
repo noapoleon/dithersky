@@ -476,7 +476,7 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
         });
         assert.deepEqual(await bad(), [], `${width}`); assert.equal(await page.$$eval('#keypad button', (l) => l.filter((e) => e.getClientRects().length).length), width < 1000 ? 7 : 6);
         await thing('body'); await shot(`tablet-${width}`); assert.deepEqual(await bad(), [], `${width}, with the tablet`);
-        const m = await page.evaluate(() => { const a = document.getElementById('main')!.getBoundingClientRect(), k = document.getElementById('info')!.getBoundingClientRect(); return [a.left >= 0 && a.right <= innerWidth && a.top >= 0, Math.abs(a.bottom - k.top) <= 3]; }); assert.deepEqual(m, [true, true], `${width}: in the window, and on the console`);
+        const m = await page.evaluate(() => { const a = document.getElementById('main')!.getBoundingClientRect(), k = document.getElementById('info')!.getBoundingClientRect(); return [a.left >= 0 && a.right <= innerWidth && a.top >= 0, Math.abs(k.top - a.bottom - (innerHeight < 700 ? 0 : 51)) <= 3]; }); assert.deepEqual(m, [true, true], `${width}: in the window, and on its lift, or on the console where the window is low`);
         await click('#panel-shut'); await settled();
       }
     });

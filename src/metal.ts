@@ -1,4 +1,4 @@
-import { LAP, within, EMBER, HOT, ORANGE, RAMP, block, buffer, dot, fill, keycap, lamp, pipe, recess, tray, shadow, type Buf, type Corners } from './solid.ts';
+import { LAP, within, EMBER, HOT, ORANGE, RAMP, block, buffer, dot, fill, keycap, lamp, pipe, post, recess, screw, tray, shadow, type Buf, type Corners } from './solid.ts';
 
 // Draws the interface in code, from the shapes in solid.ts. One unit here is one art pixel, shown as 3 x 3 CSS pixels.
 // The letters are finer, at 2 x 2, because they would not fit otherwise. Orange is only used for things that light up.
@@ -289,4 +289,15 @@ export function tabletParts(W: number, H: number): { frame: HTMLCanvasElement; c
   const clamp = buffer(RIM + 1, 19);
   block(clamp, 0, 0, RIM + 1, 19, 2, { front: 2, g: 6 }); for (const y of [3, 12]) rivet(clamp, 3, y);
   return { frame: canvasOf(b), collar: canvasOf(clamp) };
+}
+
+// --------------------------------------------- the lift under the tablet
+export interface LiftParts { post: HTMLCanvasElement; sleeve: HTMLCanvasElement; foot: HTMLCanvasElement }
+/** Rods, the sleeves they slide out of, and the cable sockets. */
+export function liftParts(): LiftParts {
+  const bar = buffer(9, 42), sleeve = buffer(20, 29), foot = buffer(13, 5);
+  post(bar, 0, 0, 42); fill(bar, 0, 20, 9, 1, 0, 0.35);
+  block(sleeve, 0, 0, 20, 40, -4); recess(sleeve, 5, 6, 10, 12, 3, { floor: 2.5 }); screw(sleeve, 7, 9);
+  block(foot, 0, 0, 13, 8, 2, { g: 4 });
+  return { post: canvasOf(bar), sleeve: canvasOf(sleeve), foot: canvasOf(foot) };
 }

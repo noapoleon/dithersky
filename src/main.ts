@@ -290,7 +290,8 @@ const photo = new Photo($('photo'), {
 const LABELS = Object.fromEntries(DIAL.map((d) => [d.scale, d.label])) as Record<Scale, string>;
 const setScale = (s: Scale): void => edit(() => setInDoc(state.doc, ['scale'], s));
 const dialKeys = DIAL.map(({ scale, label }, i) => h('button', { type: 'button', class: i % 2 ? 't low' : 't', 'data-scale': scale, 'data-tip': `${label} scale`, 'aria-pressed': 'false', click: () => setScale(scale) }, label));
-const dialRange = h('input', { type: 'range', class: 'dial-range', min: 0, max: DIAL.length - 1, step: 1, 'aria-label': 'Scale', 'data-tip': 'From the ground up to black holes', input: () => setScale(DIAL[dialRange.valueAsNumber]!.scale) });
+const dialRange = h('input', { type: 'range', class: 'dial-range', min: 0, max: DIAL.length - 1, step: 1, 'aria-label': 'Scale', 'data-tip': 'From the ground up to black holes', change: () => commit(), // one drag is one step to undo
+  input: () => { setInDoc(state.doc, ['scale'], DIAL[dialRange.valueAsNumber]!.scale); setText(docText(state.doc), true); } });
 const scaleMenu = skin(h('select', { id: 'scale-menu', 'aria-label': 'Scale', change: () => setScale(scaleMenu.value as Scale) }, ...DIAL.map((d) => h('option', { value: d.scale }, d.label))), 'drop');
 const dial = h('nav', { id: 'dial', 'data-metal': 'dial', 'aria-label': 'Scale' }, h('div', { id: 'scales', role: 'group', 'aria-label': 'Scale' }, ...dialKeys), h('i', { class: 'dial-mark' }), dialRange);
 
@@ -369,10 +370,10 @@ function place(): void {
   if (line.clientWidth) { const long = snugTimeline(room - 54); play.style.width = `${room - long}px`; timeline.style.width = `${long}px`; }
   for (const q of [deck, $('photo')]) fitRows(q);
   names();
-  // One size for every page, and the same width as what it stands on
-  const free = cabin.shoulder() - 9, tall = Math.floor(Math.max(180, Math.min(540, free, low || !small ? free : H * 0.56)) / ART) * ART, mw = small ? six(Math.min(540, W - 6)) : $('info').offsetWidth;
+  // One size for every page, and the same width as what it stands on. The lift holds it up, where the window is high enough
+  const lift = H < 700 ? 0 : 51, free = cabin.shoulder() - 9 - lift, tall = Math.floor(Math.max(180, Math.min(540, free, low || !small ? free : H * 0.56)) / ART) * ART, mw = small ? six(Math.min(540, W - 6)) : $('info').offsetWidth;
   main.style.width = `${mw}px`; main.style.height = `${tall}px`;
-  main.style.left = `${small ? Math.floor((W - mw) / 6) * 3 : x + 9}px`; main.style.top = `${Math.ceil((cabin.shoulder() - tall) / ART) * ART}px`;
+  main.style.left = `${small ? Math.floor((W - mw) / 6) * 3 : x + 9}px`; main.style.top = `${Math.ceil((cabin.shoulder() - lift - tall) / ART) * ART}px`;
   signs(folds || hidden || photo.active);
   cabin.start();
 }
