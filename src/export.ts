@@ -57,10 +57,12 @@ export async function encodeGIF(rd: Renderer, recipe: Recipe, onProgress: (x: nu
     const t = (i / frames) * loops;
     if (!frame) rd.render(r, { time: t });
     const { data, width, height } = frame ? frame(t) : rd.read();
-    const palette = quantize(data, 256, { format: 'rgb565' });
+    // The ID card has round corners: one colour of the 256 is kept for what is see-through
+    const clear = !!frame, palette = quantize(data, clear ? 255 : 256, { format: 'rgb565' }), index = applyPalette(data, palette, 'rgb565');
+    if (clear) { palette.push([0, 0, 0]); for (let q = 0; q < index.length; q++) if (data[q * 4 + 3]! < 128) index[q] = palette.length - 1; }
     // GIF delays are in 1/100 s: round the running total, so the loop keeps its length
     const end = Math.round(((i + 1) * 100) / fps);
-    gif.writeFrame(applyPalette(data, palette, 'rgb565'), width, height, { palette, delay: (end - last) * 10, repeat: 0 });
+    gif.writeFrame(index, width, height, { palette, delay: (end - last) * 10, repeat: 0, ...(clear ? { transparent: true, transparentIndex: palette.length - 1 } : {}) });
     last = end;
     onProgress((i + 1) / frames);
     await new Promise((ok) => setTimeout(ok));

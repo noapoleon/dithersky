@@ -10,8 +10,8 @@ export const ASPECT_LABELS: [Aspect, string, string][] = [
   ['light', 'Light', 'Where the light comes from'],
   ['camera', 'Camera', 'Angle and distance'],
   ['sky', 'Sky', 'Stars and nebula'],
-  ['extras', 'Rings and moons', 'Rings, moons and satellites'],
-  ['style', 'Pixel style', 'Pixel size, colour mode and dithering'],
+  ['extras', 'Moons', 'Rings, moons and satellites'],
+  ['style', 'Style', 'Pixel size, colour mode and dithering'],
 ];
 /** What Surprise me changes. It keeps the scale, the camera and the pixel style. */
 export const SURPRISE: Aspect[] = ['shape', 'colors', 'light', 'sky', 'extras'];

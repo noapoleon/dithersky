@@ -66,15 +66,42 @@ function age(b: Buf, x: number, y: number, w: number, h: number, on: (i: number,
   if (big) for (let v = 0; v < 9; v++) for (let u = 0; u < 13 - v; u++) if ((BAYER[(v & 3) * 4 + (u & 3)]! + 0.5) / 16 > (u + v * 1.4) / 13) { put(x + u, y + h - 2 - v, 1, dirt); put(x + w - 1 - u, y + h - 2 - v, 1, dirt); }
 }
 
+/** The front of a thick frame, as steps on the ramp below the top `g`. It is two plates with a split between them: the upper one is ridged like a coin,
+ * and a brace holds them together at each corner. `i` runs along the front, `k` counts down from its top. */
+function frame(i: number, k: number, w: number, front: number, g: number): number {
+  const up = front >> 1, c = Math.min(15, w >> 2), end = Math.min(i, w - 1 - i);
+  if (end === c) return g - 3.6;
+  if (end < c) return k === front ? g - 3 : end === c - 1 ? g - 0.4 : g - 1.4;
+  if (k === up + 1) return g - 4.4;
+  if (k === up + 2) return g - 0.7;
+  if (k > up) return k === front ? g - 3.4 : g - 2.5;
+  const a = end - c - 3, long = w > 130, m = Math.abs(i - (w - 1) / 2), slot = !long || a < 45 ? a >= 0 && a % 4 < 2 : a > 52 && m % 26 < 20;
+  return slot && k > 1 ? (k === up ? g - 0.4 : g - 4) : g - 2;
+}
+/** Braces around the corners of a frame, on its top. Each is one plate that folds over the edge: its seam is in the same column as the one on the front. */
+function braces(b: Buf, x: number, y: number, w: number, h: number, on: (i: number, j: number) => boolean, g: number, low: boolean): void {
+  const c = Math.min(15, w >> 2), d = Math.min(15, h >> 2);
+  for (const right of [false, true]) for (const down of [false, true]) {
+    if (low && !down) continue;
+    for (let v = 0; v <= d; v++) for (let u = 0; u <= c; u++) {
+      const i = right ? x + w - 1 - u : x + u, j = down ? y + h - 1 - v : y + v;
+      if (!on(i, j)) continue;
+      const seam = u === c || v === d, rim = !on(i, j + 1) || !on(i + 1, j) || !on(i, j - 1) || !on(i - 1, j);
+      if (seam) dot(b, i, j, g - 2.6); else if (u === c - 1 || v === d - 1) dot(b, i, j, g + 2); else if (!rim) dot(b, i, j, g + 1);
+    }
+  }
+}
+
 /** A block. `h` includes the `front` that shows below its top. `g` is the step of the top; the rest follows from it. */
-export function block(b: Buf, x: number, y: number, w: number, h: number, radius: number | Corners, o: { front?: number; g?: number; rim?: number; dull?: boolean; /** Marks of use: where they fall, and how many. */ wear?: readonly [seed: number, n: number, key?: boolean]; /** Another box that is one piece with this one. */ joint?: readonly [x: number, y: number, w: number, h: number, r: Corners] } = {}): void {
-  const { front = 0, g = 5, rim = 2, dull, wear, joint: q } = o, r = all(radius), fh = h - front, on = (i: number, j: number): boolean => within(i, j, x, y, w, fh, r) || (!!q && within(i, j, ...q));
+export function block(b: Buf, x: number, y: number, w: number, h: number, radius: number | Corners, o: { front?: number; g?: number; rim?: number; dull?: boolean; /** Marks of use: where they fall, and how many. */ wear?: readonly [seed: number, n: number, key?: boolean]; /** A thick frame: two plates, ridges, and braces at the corners. */ frame?: boolean; /** Another box that is one piece with this one. */ joint?: readonly [x: number, y: number, w: number, h: number, r: Corners] } = {}): void {
+  const { front = 0, g = 5, rim = 2, dull, wear, frame: thick, joint: q } = o, r = all(radius), fh = h - front, on = (i: number, j: number): boolean => within(i, j, x, y, w, fh, r) || (!!q && within(i, j, ...q));
   // The front is in the shade. A darker patch on its right breaks up the long line
   const split = x + Math.round(w * 0.64), rough = w >= 16 && fh >= 9;
   if (front) each(x, y, w, h, (i, j) => {
     if (on(i, j)) return;
     for (let k = 1; k <= front; k++) {
       if (!on(i, j - k)) continue;
+      if (thick) { dot(b, i, j, frame(i - x, k, w, front, g) + finish(i, j)); return; }
       const patch = i === split || i > split + 1 ? 0.7 : 0;
       dot(b, i, j, g - (front > 1 && k === front ? 3 : 2) - patch + (i === x ? 0.7 : 0) + (rough ? finish(i, j) : 0)); return;
     }
@@ -86,6 +113,7 @@ export function block(b: Buf, x: number, y: number, w: number, h: number, radius
     dot(b, i, j, low ? g + rim : right ? g + rim - 0.8 : top || left ? g + rim * 0.4 : rough ? g + finish(i, j, (j - top0) / (y + fh - top0)) : g);
   });
   if (wear) age(b, x, y, w, fh, on, ...wear);
+  if (thick) braces(b, x, y, w, fh, on, g, !!q);
   // Where the light catches the corners
   if (dull || w < 8 || fh < 5) return;
   const a = Math.max(1, Math.ceil(Math.abs(r[0]) / 2));
@@ -100,19 +128,22 @@ export function recess(b: Buf, x: number, y: number, w: number, h: number, radiu
     else dot(b, i, j, floor + (glass ? (j & 1 ? 0.45 : 0) : floor >= 1.5 ? finish(i, j) : 0));
   });
 }
+/** A shallow tray that a group of keys sits in, with the same gap at the left, the right and the bottom. The keys are tall, so they hide most of the gap behind them. The last row and column are the lit lip. */
+export const tray = (b: Buf, x: number, y: number, w: number, h: number): void => recess(b, x - 1, y, w + 3, h + 2, 5, { wall: 0.6, lip: 7.4 });
 /** What a part throws on what is behind it. */
 export const shadow = (b: Buf, x: number, y: number, w: number, h: number, r: number, a: number): void => { plain(b, x - 1, y - 1, w + 2, h + 2, r + 1, 0, a * 0.5); plain(b, x, y, w, h, r, 0, a); };
-export function screw(b: Buf, x: number, y: number): void { plain(b, x, y, 6, 6, 3, 1.5); plain(b, x + 1, y + 1, 4, 4, 2, 7); fill(b, x + 1, y + 2, 4, 1, 2.5); fill(b, x + 2, y + 1, 1, 4, 2.5); dot(b, x + 3, y + 1, 9); }
 export function vent(b: Buf, x: number, y: number, n: number, h: number): void { for (let i = 0; i < n; i++) { fill(b, x + i * 3, y, 1, h, 1); fill(b, x + i * 3 + 1, y + 1, 1, h, 6.6); } }
 /** Bars between two parts, lying down or standing. */
 export function pipe(b: Buf, x: number, y: number, w: number): void { [5, 7.5, 9, 6, 3.5, 2].forEach((c, j) => fill(b, x, y + j, w, 1, c)); for (const c of [x, x + w - 3]) { fill(b, c, y - 1, 3, 8, 4); fill(b, c, y - 1, 3, 1, 7); fill(b, c, y + 6, 3, 1, 2); } }
-export function post(b: Buf, x: number, y: number, h: number): void { [4, 6, 8, 9.5, 7.5, 6, 5, 3.5, 2.5].forEach((c, i) => fill(b, x + i, y, 1, h, c)); }
 /** A square status light in a dark socket. */
 export function lamp(b: Buf, x: number, y: number, c: Rgb | null): void { plain(b, x, y, 5, 5, 0, 1); fill(b, x + 1, y + 1, 3, 3, c ?? 3); fill(b, x + 1, y + 1, 2, 1, c ? HOT : 4.5); if (c) fill(b, x + 1, y + 3, 3, 1, c === ORANGE ? [226, 104, 34] : c, 0.8); }
+/** How many dots a key covers of the one behind it. */
+export const LAP = 3;
 /** A key in its own socket, one dot wide all round. Keys in a group share the socket between them. Pressed, it sinks. */
-export function keycap(b: Buf, o: { r?: Corners; g?: number; rim?: number; front?: number; down?: boolean; socket?: number; sink?: number; wear?: readonly [number, number, boolean?] } = {}): void {
-  const { r = [4, 4, 4, 4], g = 6, rim = 2.4, front = 3, down, socket = 1, sink = down ? front - 1 : 0, wear } = o, inner = less(r, 1);
+export function keycap(b: Buf, o: { r?: Corners; g?: number; rim?: number; front?: number; down?: boolean; socket?: number; sink?: number; wear?: readonly [number, number, boolean?]; /** It stands in front of another key, and covers the foot of it. */ lap?: boolean } = {}): void {
+  const { r = [4, 4, 4, 4], g = 6, rim = 2.4, front = 3, down, socket = 1, sink = down ? front - 1 : 0, wear, lap } = o, inner = less(r, 1);
   plain(b, 0, 0, b.w, b.h, r, socket);
   if (sink) plain(b, 1, 1, b.w - 2, b.h - 2, inner, 0);
+  if (lap) b.d.fill(0, 0, b.w * LAP); // the front of the key behind shows here
   block(b, 1, 1 + sink, b.w - 2, b.h - 2 - sink, inner, { front: front - sink, g: down ? g - 2 : g, rim: down ? 1 : rim, dull: down, wear });
 }

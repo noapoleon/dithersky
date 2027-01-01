@@ -1,4 +1,5 @@
 // The ID card of a place: its picture, its name and a few facts, as an image to share.
+import { SITE } from './link.ts';
 import type { Recipe } from './schema.ts';
 import type { Renderer } from './renderer.ts';
 import { facts } from './facts.ts';
@@ -8,8 +9,7 @@ import { withSize, type Canvas } from './view.ts';
 import { seeded } from './daily.ts';
 
 // The card has its own art pixel. At 4, the moving version can be half the size and still be sharp
-const W = 1200, H = 630, DOT = 4, PIC = [8, 9, 112, 112] as const, STRIP = [8, 126, 112, 22] as const, TEXT = [129, 9, 163, 139] as const;
-export const SITE = 'dithersky.noalegrand.com';
+const W = 1200, H = 630, DOT = 4, PIC = [9, 9, 108, 108] as const, STRIP = [9, 122, 108, 19] as const, TEXT = [126, 9, 165, 132] as const;
 
 type G = CanvasRenderingContext2D;
 /** A small vector drawing of the place, like on an old scope. It turns once as `turn` goes from 0 to 1, and ends where it started. */
@@ -142,8 +142,8 @@ export function drawCard(rd: Renderer, recipe: Recipe, time: number, note = 'Reg
   // The strip under the picture: a bar code of the seed, and the seed
   const [sx, sy, sw, sh] = STRIP.map((q) => q * DOT) as [number, number, number, number], end = sx + sw - 24;
   g.fillStyle = '#f0eeea';
-  for (let x = sx + 24; x < end;) { const q = 2 + 2 * Math.floor(rnd() * 3); g.fillRect(x, sy + 14, Math.min(q, end - x), 38); x += q + 2 + 2 * Math.floor(rnd() * 3); }
-  write('Seed', sx + 24, sy + sh - 12, { color: grey }); write([...String(r.seed)].join(' '), end, sy + sh - 12, { right: true, color: '#ffb66b', glow: true });
+  for (let x = sx + 24; x < end;) { const q = 2 + 2 * Math.floor(rnd() * 3); g.fillRect(x, sy + 12, Math.min(q, end - x), 30); x += q + 2 + 2 * Math.floor(rnd() * 3); }
+  write('Seed', sx + 24, sy + sh - 10, { color: grey }); write([...String(r.seed)].join(' '), end, sy + sh - 10, { right: true, color: '#ffb66b', glow: true });
 
   // Old glass: dark lines, dim corners and a faint shine
   for (const [gx, gy, gw, gh] of [[tx, ty, tw, th], [sx, sy, sw, sh]] as const) {

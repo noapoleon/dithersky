@@ -12,8 +12,7 @@ const VOICES = {
   key: { shape: PRESS, size: 0.5, soft: 7.4, tail: 0.45, thud: 0.68, click: [10, 0.2], loud: 0.225 }, keyUp: { shape: RELEASE, size: 0.56, soft: 7.4, tail: 0.4, thud: 0.3, click: [5, 0.24], loud: 0.065 },
   main: { shape: PRESS, size: 0.36, soft: 7.6, tail: 0.6, thud: 0.95, click: [17, 0.18], after: [[12, 0.25]], loud: 0.3 }, // Save PNG, the heaviest
   mainUp: { shape: RELEASE, size: 0.42, soft: 7.6, tail: 0.6, thud: 0.45, click: [8, 0.22], loud: 0.09 },
-  lock: { shape: PRESS, size: 0.42, soft: 9, tail: 0.35, thud: 0.9, loud: 0.26 }, // a locked or greyed-out key: it knocks against its stop, with no snap
-  switch: { shape: PRESS, size: 0.46, soft: 7.4, tail: 0.45, thud: 0.68, click: [16, 0.26], loud: 0.22 }, switchUp: { shape: RELEASE, size: 0.56, soft: 7.4, loud: 0.05 }, // over the hump, then the stop
+  lock: { shape: PRESS, size: 0.42, soft: 9, tail: 0.35, thud: 0.9, loud: 0.26 }, // a greyed-out key: it knocks against its stop, with no snap
   notch: { shape: PRESS, size: 0.46, soft: 7.6, thud: 0.68, click: [9, 0.2], loud: 0.21 }, // the scale slider falling into place
   tick: { shape: RELEASE, size: 0.7, soft: 6.5, tail: 0.4, loud: 0.04 }, stop: { shape: PRESS, size: 0.45, soft: 7.8, thud: 0.6, loud: 0.16 }, // along a slider, and at its ends
   cell: { shape: PRESS, size: 0.72, soft: 6.5, tail: 0.45, loud: 0.048 }, cap: { shape: PRESS, size: 0.55, soft: 7.2, thud: 0.45, click: [7, 0.18], loud: 0.15 },
@@ -64,9 +63,8 @@ const greyed = (t: Element, x: number, y: number): Element | null => t.closest('
 function voice(t: EventTarget | null): [Name, Name | null] | null {
   const e = (t as Element | null)?.closest?.('button, select, .cap');
   if (!e || (e as HTMLButtonElement).disabled) return null;
-  if (e.matches('.locked')) return ['lock', null];
   if (e.matches('.padkey')) return ['pad', 'padUp'];
-  if (e.matches('.rocker')) return ['switch', 'switchUp'];
+  if (e.closest('.crt')) return ['cell', null]; // glass has no keys to press
   if (e.matches('#scales button')) return ['notch', null];
   if (e.matches('[data-skin=main]')) return ['main', 'mainUp'];
   if (e.matches('.cap, select')) return ['cap', null];
@@ -104,5 +102,4 @@ export function attachSounds(): void {
   addEventListener('keydown', (e) => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ') && (e.target as Element).matches?.('button')) press(e.target); }, true);
   addEventListener('keyup', lift, true);
   addEventListener('input', (e) => { const t = e.target as HTMLInputElement; if (t.type === 'range') slide(t); }, true);
-  addEventListener('wheel', (e) => { if ((e.target as Element).matches?.('.fader')) play('tick'); }, { capture: true, passive: true });
 }

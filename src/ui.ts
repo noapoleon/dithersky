@@ -1,17 +1,19 @@
-// What is inside the panels: object settings, presets, maths, YAML, sharing, random and shortcuts.
-import { FUNCTIONS, SCHEMA } from './schema.ts';
+// What is on the tablet's screen: object settings, presets, maths, YAML, sharing, random and shortcuts.
+import { FUNCTIONS, SCHEMA, type Recipe } from './schema.ts';
 import { MAX_FRAMES, gifLength } from './recipe.ts';
 import { KINDS, presetsOf, type Kind } from './presets.ts';
 import { turnScope } from './card.ts';
 import type { ShaderError } from './renderer.ts';
-import { isOn, thingsFor } from './layout.ts';
-import { choice, group, h, key } from './dom.ts';
-import { knob, layerSwitch, lightPad, type KnobHost, type Widget } from './controls-ui.ts';
-import { skin, unskin } from './metal.ts';
-import { glow } from './glow.ts';
+import { isOn, thingsFor, type Thing } from './layout.ts';
+import { icon } from './metal.ts';
+import { h } from './dom.ts';
+import type { KnobHost, Widget } from './controls-ui.ts';
+import { choice, group, key, knob, layerSwitch, lightPad } from './crt.ts';
 import { ASPECT_LABELS, SURPRISE, type Aspect } from './random.ts';
 import { COLOR_SETS } from './colors.ts';
 import { REPO } from './sign.ts';
+import { daily, dayOf, longDay } from './daily.ts';
+import { facts } from './facts.ts';
 
 export interface PanelHost extends KnobHost {
   text(): string;
@@ -24,6 +26,9 @@ export interface PanelHost extends KnobHost {
   randomize(aspects: Iterable<Aspect>): void;
   randomizeKnobs(paths: string[]): void;
   randomSeed(): void;
+  /** A small picture of a recipe. Null while something is being saved. */
+  thumb(recipe: Recipe, size: number): HTMLCanvasElement | null;
+  copyDay(day: string): void;
   openFile(): void;
   saveFile(): void;
   copy(kind: 'link' | 'yaml' | 'string'): void;
@@ -36,22 +41,22 @@ export interface PanelHost extends KnobHost {
   card(note?: string): HTMLCanvasElement | null;
   /** Draws the picture on a large card as it is `seconds` further on. */
   moveCard(card: HTMLCanvasElement, seconds: number): void;
-  /** A page has grown or shrunk. */
-  resized(): void;
   give(c: HTMLCanvasElement, name: string, how: 'save' | 'copy'): void;
-  /** A tab was chosen: squeezes the case, and runs `then` while it is small. */
-  turn(then: () => void): void;
+  /** Another page is showing. */
+  turned(): void;
   shut(): void;
 }
 
-/** Panels that are not about one object. */
-export const TOOLS: Record<string, { label: string; pages: [string, string][]; wide?: boolean }> = {
-  presets: { label: 'Presets', pages: [['presets', 'Pictures'], ['quick', 'Quick settings']] },
-  card: { label: 'ID card', pages: [['card', 'ID card']] },
-  maths: { label: 'Maths', pages: [['maths', 'Formulas'], ['yaml', 'YAML'], ['reference', 'What you can use']], wide: true },
-  share: { label: 'Share', pages: [['share', 'Share'], ['import', 'Import']] },
-  random: { label: 'Random', pages: [['random', 'Random']] },
-  help: { label: 'Help', pages: [['help', 'Shortcuts'], ['about', 'About']] },
+/** A page: its id, its name, and its icon in the menu. */
+type Leaf = [id: string, label: string, icon?: string];
+/** Parts that are not about one object. `direct` ones open on their first page, which leads to the others. The rest start with a menu when they have more than one page. */
+export const TOOLS: Record<string, { label: string; icon: string; tip: string; pages: Leaf[]; direct?: boolean }> = {
+  presets: { label: 'Presets', icon: 'presets', tip: 'Start from a finished picture, or from the planet of the day', pages: [['presets', 'Presets']] },
+  random: { label: 'Random', icon: 'dice', tip: 'Roll a new object, or parts of one', pages: [['random', 'Random']] },
+  card: { label: 'ID card', icon: 'card', tip: 'A card with the picture and the facts, to save or share', pages: [['card', 'ID card']] },
+  share: { label: 'Share', icon: 'share', tip: 'Copy, share or import a recipe', pages: [['share', 'Share'], ['import', 'Import']], direct: true },
+  maths: { label: 'Maths', icon: 'maths', tip: 'Edit the formulas and the YAML', pages: [['maths', 'Formulas', 'maths'], ['yaml', 'YAML', 'lines'], ['reference', 'Reference', 'list']] },
+  help: { label: 'Help', icon: 'help', tip: 'Shortcuts, credits and license', pages: [['help', 'Shortcuts', 'keyboard'], ['about', 'About', 'info']] },
 };
 
 const REFERENCE: [string, string][] = [
@@ -70,92 +75,115 @@ const REFERENCE: [string, string][] = [
 const SHORTCUTS: [string, string][] = [
   ['Drag, or middle mouse', 'Orbit'], ['Shift + drag', 'Pan'], ['Wheel, or Ctrl + drag', 'Zoom'], ['1 / 3 / 7', 'Front, right and top view'], ['Home, or numpad .', 'Reset the view'],
   ['G / R / S', 'Move, rotate or scale the chosen object'], ['then X / Y', 'Lock to one axis'], ['then a number', 'Set an exact amount'], ['then Shift / Ctrl', 'Fine control / snap to steps'], ['then click or Enter / Esc', 'Keep / cancel'],
-  ['C, or 0', 'Photo mode: frame it and save it'], ['P', 'Hide every panel'], ['N', 'Open or close the settings panel'], ['Tab, in the view', 'Edit the maths'], ['Esc', 'Send the panel back'],
-  ['Space', 'Play or pause'], ['M', 'Sounds on or off'], ['Ctrl + S / Ctrl + G', 'Save a PNG / GIF right away'], ['Ctrl + Z / Ctrl + Shift + Z', 'Undo / redo'],
+  ['C, or 0', 'Photo mode: frame it and save it'], ['P', 'Maximize: only the picture'], ['N', 'Open or close the settings'], ['Tab, in the view', 'Edit the maths'], ['Esc', 'Put the tablet away'],
+  ['Space', 'Play or pause'], ['M', 'All sound on or off'], ['Ctrl + S / Ctrl + G', 'Save a PNG / GIF right away'], ['Ctrl + Z / Ctrl + Shift + Z', 'Undo / redo'],
 ];
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
+/** Settings has the pages that change the place, and the maths behind it. Every other page has a key of its own on the console, and is not listed here. */
+export const settingsPage = (id: string): boolean => !(id in TOOLS) || id === 'maths';
+/** A large button with a picture on it. `job` is for what takes a while: its name then shows how far it is. */
+const act = (label: string, ic: string, tip: string, click: () => void, o: { id?: string; lead?: boolean; job?: string } = {}): HTMLButtonElement => {
+  const b = h('button', { type: 'button', class: o.lead ? 'tile lead' : 'tile', id: o.id, 'data-tip': tip, click }, icon(ic, true), h('span', {}, label));
+  if (o.job) { b.dataset.job = o.job; b.dataset.label = label; }
+  return b;
+};
+/** The icon of each part Random can change, and a section that only exists where there is such a part. */
+const ASPECT_LOOK: Record<Aspect, [icon: string, section: string]> = { shape: ['shape', ''], colors: ['palette', ''], light: ['light', 'light'], camera: ['camera', 'camera'], sky: ['stars', 'stars'], extras: ['moon', 'moon'], style: ['pixels', ''] };
+const MENU = -1;
 export class Panel {
-  /** An object id from layout.ts, or a key of TOOLS. */
-  shown = 'body';
-  private page = 0;
-  private pages = new Map<string, number>();
+  /** `home`, an object id from layout.ts, or a key of TOOLS. */
+  shown = 'home';
+  private page = MENU;
   private root: HTMLElement;
   private host: PanelHost;
   private refreshers: (() => void)[] = [];
-  private kind: Kind = 'best';
-  private aspects = new Set<Aspect>(['colors']);
+  private kind: Kind | 'daily' = 'best';
+  private screen = h('div', { class: 'crt' });
 
-  constructor(root: HTMLElement, host: PanelHost) { this.root = root; this.host = host; }
+  constructor(root: HTMLElement, host: PanelHost) { this.root = root; this.host = host; root.append(this.screen); }
 
-  private describe(): { label: string; wide?: boolean; pages: [string, string][]; items: string[][]; layers?: (string | undefined)[] } {
+  private things(): Thing[] { return thingsFor(this.host.recipe().scale); }
+  private describe(): { label: string; direct?: boolean; pages: Leaf[]; items: string[][]; layers?: (string | undefined)[] } {
+    if (this.shown === 'home') return { label: 'Settings', pages: [], items: [] };
     const t = TOOLS[this.shown];
     if (t) return { ...t, items: [] };
-    const thing = thingsFor(this.host.recipe().scale).find((x) => x.id === this.shown)!;
-    return { label: thing.label, pages: thing.pages.map((p, i) => [String(i), p.label]), items: thing.pages.map((p) => p.items), layers: thing.pages.map((p) => p.layer) };
+    const thing = this.things().find((x) => x.id === this.shown)!;
+    return { label: thing.label, pages: thing.pages.map((p, i) => [String(i), p.label, p.icon ?? thing.icon]), items: thing.pages.map((p) => p.items), layers: thing.pages.map((p) => p.layer) };
   }
-  exists(id: string): boolean { return id in TOOLS || thingsFor(this.host.recipe().scale).some((t) => t.id === id); }
+  exists(id: string): boolean { return id === 'home' || id in TOOLS || this.things().some((t) => t.id === id); }
   /** What G, R and S act on for the page that is showing. */
-  get target(): string | undefined { const t = thingsFor(this.host.recipe().scale).find((x) => x.id === this.shown); return t?.pages[this.page]?.target ?? t?.target; }
+  get target(): string | undefined { const t = this.things().find((x) => x.id === this.shown); return t?.pages[this.page]?.target ?? t?.target; }
   get current(): string { return this.describe().pages[this.page]?.[0] ?? ''; }
 
+  /** Without a page, it shows the menu of that part. */
   show(id: string, page?: string): void {
     this.shown = id;
-    const names = this.describe().pages.map((p) => p[0]);
-    this.page = page ? Math.max(0, names.indexOf(page)) : Math.min(this.pages.get(id) ?? 0, names.length - 1);
+    const d = this.describe();
+    this.page = page ? Math.max(0, d.pages.findIndex((p) => p[0] === page)) : d.pages.length === 1 || d.direct ? 0 : MENU;
     this.build();
   }
+  /** The same, from a button on the screen itself. The focus stays on the screen. */
+  private go(id: string, page?: string): void {
+    const from = this.shown; this.show(id, page); this.host.turned();
+    (this.root.querySelector<HTMLElement>(`[data-go="${from}"]`) ?? this.root.querySelector<HTMLElement>('#panel-back, .tile'))?.focus({ preventScroll: true });
+  }
+  /** One level up: from a page to its menu, and from there to the first menu. */
+  private back(): void { const d = this.describe(); if (this.page > 0 && d.direct) this.go(this.shown); else if (this.page !== MENU && d.pages.length > 1 && !d.direct) this.go(this.shown); else this.go('home'); }
 
-  /** Rebuilds the panel: needed when the scale, the object or the page changes. */
+  /** Rebuilds the screen: needed when the scale, the object or the page changes. */
   build(): void {
-    const d = this.describe(), old = this.root.querySelector('.plate');
+    const d = this.describe(), home = this.shown === 'home';
     this.page = Math.min(this.page, d.pages.length - 1);
-    this.pages.set(this.shown, this.page);
-    if (old) { unskin(old); old.remove(); }
+    const menu = this.page === MENU, leaf = d.pages[this.page], items = menu ? undefined : d.items[this.page], knobs = items?.filter((i) => i.includes('.')) ?? [], deep = !menu && d.pages.length > 1 && leaf![1] !== d.label;
     this.refreshers = [];
-    this.root.classList.toggle('wide', !!d.wide);
-    this.root.dataset.shown = this.shown;
-    const id = d.pages[this.page]![0], items = d.items[this.page], knobs = items?.filter((i) => i.includes('.')) ?? [];
-    const plate = h('div', { class: 'plate' }, h('header', { class: 'title' }, h('h2', { class: 'display amber' }, d.label),
-      group('set heads', ...(knobs.length ? [key('', () => this.host.randomizeKnobs(knobs), { icon: 'dice', id: 'panel-dice', tip: 'Random values for this page' })] : []),
-      key('', () => this.host.shut(), { icon: 'close', id: 'panel-shut', tip: 'Send the panel back' }))));
-    const body = h('div', { class: 'body' }), foot = h('footer', { class: 'foot' });
-    if (d.pages.length > 1) {
-      const c = choice('Page', d.pages, (p) => { if (p === id) return; c.show(p); const was = this.shown; this.host.turn(() => { if (this.shown !== was) return; this.show(was, p); this.root.querySelector<HTMLElement>('.pages [aria-pressed=true]')?.focus({ preventScroll: true }); }); });
-      c.show(id); c.el.classList.add('pages');
-      d.layers?.forEach((layer, i) => { if (!layer) return; const led = h('i', { class: 'lamp led' }); c.el.children[i]!.append(led); this.refreshers.push(() => led.classList.toggle('off', !isOn(this.host.recipe(), layer))); });
-      foot.append(c.el);
-    }
-    const content = items ? this.knobs(items) : this.tool(id);
-    body.append(h('div', { class: 'content', scroll: () => glow(this.root) }, ...content)); plate.append(body, foot);
-    this.root.append(plate);
+    this.root.dataset.shown = this.shown; this.root.dataset.page = menu ? 'menu' : leaf![0];
+    const content = home ? this.home() : menu ? this.menu(d) : items ? this.knobs(items) : this.tool(leaf![0]);
+    this.screen.replaceChildren(h('div', { class: 'plate' }, h('header', { class: 'title' },
+      ...(!home && settingsPage(this.shown) ? [group('heads', key('', () => this.back(), { icon: 'back', id: 'panel-back', tip: 'Back' }), key('', () => this.go('home'), { icon: 'home', id: 'panel-home', tip: 'All settings' }))] : deep ? [group('heads', key('', () => this.back(), { icon: 'back', id: 'panel-back', tip: 'Back' }))] : []),
+      deep ? h('h2', { class: 'deep' }, h('span', {}, d.label), h('b', { class: 'amber' }, leaf![1])) : h('h2', { class: 'display amber' }, d.label),
+      group('heads end', ...(knobs.length ? [key('', () => this.host.randomizeKnobs(knobs), { icon: 'dice', id: 'panel-dice', tip: 'Random values for this page' })] : []),
+        key('', () => this.host.shut(), { icon: 'close', id: 'panel-shut', tip: 'Put the tablet away' }))),
+    h('div', { class: items && items.length > 10 ? 'content dense' : 'content' }, ...content)));
     this.refresh();
+  }
+  /** A button of a menu, with a light for each layer it can switch off. */
+  private tile(id: string, label: string, ic: string, tip: string, click: () => void, layers: string[] = []): HTMLElement {
+    const lamps = layers.map((l) => { const e = h('i', { class: 'led', 'data-layer': l }); this.refreshers.push(() => e.classList.toggle('off', !isOn(this.host.recipe(), l))); return e; });
+    const b = act(label, ic, tip, click); b.dataset.go = id;
+    if (lamps.length) b.append(h('span', { class: 'leds' }, ...lamps));
+    return b;
+  }
+  /** What is out there, then how it is shown. */
+  private home(): Node[] {
+    const all = this.things(), m = TOOLS.maths!, thing = (t: Thing): HTMLElement => this.tile(t.id, t.short ?? t.label, t.icon, t.pages.length > 1 ? t.pages.map((p) => p.label).join(', ') : `Change ${t.label.toLowerCase()}`, () => this.go(t.id), t.pages.flatMap((p) => p.layer ?? []));
+    return [h('span', { class: 'label' }, 'The place'), group('tiles', ...all.filter((t) => t.group === 'scene').map(thing)),
+      h('span', { class: 'label' }, 'The picture'), group('tiles', ...all.filter((t) => t.group === 'picture').map(thing), this.tile('maths', m.label, m.icon, m.tip, () => this.go('maths')))];
+  }
+  private menu(d: { pages: Leaf[]; layers?: (string | undefined)[] }): Node[] {
+    return [group('tiles', ...d.pages.map(([id, label, ic], i) => this.tile(id, label, ic!, label, () => this.go(this.shown, id), d.layers?.[i] ? [d.layers[i]!] : [])))];
   }
   /** Copies the current values into the existing widgets. Cheap enough to run on every change. */
   refresh(): void { for (const f of this.refreshers) f(); }
 
   private use(w: Widget): HTMLElement { this.refreshers.push(w.refresh); return w.el; }
-  /** Sliders go two by two; faders, rockers and colour keys share a row. */
+  /** One row for each setting. Colours share theirs. A dash in the list leaves a gap. */
   private knobs(items: string[]): Node[] {
     const out: HTMLElement[] = [];
-    let open: { kind: string; el: HTMLElement } | null = null, tray: HTMLElement | null = null;
-    /** Groups sit in trays; a groove in the list starts a new one. */
-    const put = (el: HTMLElement): void => { if (!tray) { tray = skin(h('div', { class: 'tray' }), 'tray'); out.push(tray); } tray.append(el); };
-    const add = (kind: string, el: HTMLElement): void => {
-      if (open?.kind !== kind) { open = { kind, el: h('div', { class: kind }) }; put(open.el); }
-      open.el.append(el);
-    };
+    let part: HTMLElement | null = null, colours: HTMLElement | null = null;
+    const put = (el: HTMLElement): void => { colours = null; if (!part) { part = h('div', { class: 'part' }); out.push(part); } part.append(el); };
     for (const item of items) {
-      if (item === '-') { open = null; tray = null; continue; }
-      if (item === '!pad') { add('sliders', this.use(lightPad(this.host))); continue; }
-      if (item === '!sets') { tray = null; out.push(...this.colorSets()); continue; }
-      if (item === '!gif') { tray = null; out.push(this.gifNote()); continue; }
-      if (item === '!saver') { tray = null; open = null; out.push(h('div', { class: 'offer' }, key('Screensaver', () => this.host.saver(), { id: 'saver', tip: 'Full screen, with the camera moving' }), h('p', { class: 'hint' }, 'Full screen, no panels, always moving. Click or press Escape to leave.'))); continue; }
-      if (item.startsWith('!')) { add('loose', this.use(layerSwitch(this.host, item.slice(1)))); continue; }
-      const [sk, k] = item.split('.') as [string, string], w = knob(this.host, sk, k), kind = SCHEMA[sk]!.params[k]!.kind;
-      this.refreshers.push(w.refresh);
-      if (w.wide) { put(w.el); open = null; } else add(kind === 'range' && !w.el.classList.contains('upright') ? 'sliders' : 'loose', w.el);
+      if (item === '-') { part = colours = null; continue; }
+      if (item === '!pad') { out.push(this.use(lightPad(this.host))); continue; }
+      if (item === '!sets') { part = null; out.push(...this.colorSets()); continue; }
+      if (item === '!gif') { part = null; out.push(this.gifNote()); continue; }
+      if (item === '!saver') { part = null; out.push(h('div', { class: 'offer' }, key('Screensaver', () => this.host.saver(), { id: 'saver', tip: 'Full screen, with the camera moving' }), h('p', { class: 'hint' }, 'Full screen, no panels, always moving. Click or press Escape to leave.'))); continue; }
+      if (item.startsWith('!')) { put(this.use(layerSwitch(this.host, item.slice(1)))); continue; }
+      const [sk, k] = item.split('.') as [string, string], w = this.use(knob(this.host, sk, k));
+      if (SCHEMA[sk]!.params[k]!.kind !== 'color') { put(w); continue; }
+      if (!colours) { const box = h('div', { class: 'colours' }); put(box); colours = box; }
+      (colours as HTMLElement).append(w);
     }
     return out;
   }
@@ -177,25 +205,35 @@ export class Panel {
   }
 
   private tool(id: string): Node[] {
-    return ({ card: () => this.card(), about: () => this.about(), presets: () => this.presets(), quick: () => this.quick(), maths: () => this.maths(), yaml: () => this.yaml(), reference: () => this.reference(), share: () => this.share(), import: () => this.import(), random: () => this.random(), help: () => this.help() } as Record<string, () => Node[]>)[id]!();
+    return ({ card: () => this.card(), about: () => this.about(), presets: () => this.presets(), maths: () => this.maths(), yaml: () => this.yaml(), reference: () => this.reference(), share: () => this.share(), import: () => this.import(), random: () => this.random(), help: () => this.help() } as Record<string, () => Node[]>)[id]!();
+  }
+
+  /** The planet of the day. */
+  private daily(): Node[] {
+    const day = dayOf(), { text, recipe } = daily(day), f = facts(recipe), pic = this.host.thumb(recipe, 256);
+    if (pic) pic.className = 'pic';
+    return [h('div', { class: 'daily' }, h('div', { class: 'frame' }, pic ?? ''),
+      h('div', { class: 'about' }, h('span', { class: 'hint' }, longDay(day)), h('b', { class: 'amber', id: 'day-name' }, recipe.name), h('span', {}, f.kind), h('div', { class: 'part' }, ...f.rows.slice(0, 5).map(([k, v]) => h('p', { class: 'fact' }, h('span', {}, k), v))))),
+    h('div', { class: 'keys' }, key('Open it', () => this.host.loadPreset(text), { skin: 'main', id: 'day-open', tip: 'Load this planet' }), key('Copy link', () => this.host.copyDay(day), { icon: 'link', id: 'day-link', tip: 'Copy a link to this day' }))];
   }
 
   private presets(): Node[] {
-    const grid = h('div', { class: 'presets' }), show = (kind: Kind): void => {
+    const grid = h('div', { class: 'presets' }), show = (kind: Kind | 'daily'): void => {
       this.kind = kind; kinds.show(kind);
       // In a low window the kinds are one long row: keep the chosen one in the middle
       const on = kinds.el.querySelector<HTMLElement>('[aria-pressed=true]'); if (on) kinds.el.scrollLeft = on.offsetLeft - kinds.el.offsetLeft - (kinds.el.clientWidth - on.offsetWidth) / 2;
-      grid.replaceChildren(...presetsOf(kind).map((p) => skin(h('button', { type: 'button', 'data-tip': p.about || `Load ${p.name}`, click: () => this.host.loadPreset(p.text) },
-        skin(h('span', { class: 'shot' }, h('img', { src: `./thumbs/${p.id}.png`, alt: '', width: 160, height: 160, loading: 'lazy' })), 'shot'), h('span', { class: 'name' }, p.name)), 'card')));
-    }, kinds = choice<Kind>('Kind of preset', KINDS, (k) => { show(k); this.host.resized(); });
-    kinds.el.classList.remove('joined'); kinds.el.classList.add('kinds');
+      grid.className = kind === 'daily' ? 'today' : 'presets';
+      if (kind === 'daily') grid.replaceChildren(...this.daily()); else grid.replaceChildren(...presetsOf(kind).map((p) => h('button', { type: 'button', 'data-tip': p.about || `Load ${p.name}`, click: () => this.host.loadPreset(p.text) },
+        h('span', { class: 'shot' }, h('img', { src: `./thumbs/${p.id}.png`, alt: '', width: 160, height: 160, loading: 'lazy' })), h('span', { class: 'name' }, p.name))));
+    }, kinds = choice<Kind | 'daily'>('Kind of preset', [['daily', 'Daily', 'One planet a day, the same for everyone'], ...KINDS], (k) => { show(k); this.host.turned(); });
+    kinds.el.classList.add('kinds');
     kinds.el.addEventListener('wheel', (e) => { if (kinds.el.scrollWidth > kinds.el.clientWidth + 6 && !e.deltaX) { e.preventDefault(); kinds.el.scrollLeft += e.deltaY; } }, { passive: false });
     show(this.kind);
     return [kinds.el, grid];
   }
 
   private card(): Node[] {
-    const box = skin(h('div', { class: 'shot card' }), 'shot');
+    const box = h('div', { class: 'shot card' });
     let seen = '', wait = 0, made: HTMLCanvasElement | null = null, last = 0, opened = 0;
     const draw = (): void => { if (!box.isConnected) return; made = this.host.card(); if (made) { made.className = 'pic'; box.replaceChildren(made); } else seen = ''; };
     this.refreshers.push(() => { const t = this.host.text(); if (t !== seen) { seen = t; clearTimeout(wait); wait = window.setTimeout(draw, box.firstChild ? 250 : 0); } });
@@ -219,8 +257,8 @@ export class Panel {
       large.getContext('2d')!.drawImage(made, 0, 0); opened = performance.now(); document.body.append(view); view.showModal();
     };
     const name = `${this.host.recipe().name} card`, give = (how: 'save' | 'copy') => (): void => { if (made) this.host.give(made, name, how); };
-    return [box, h('div', { class: 'keys' }, key('Save card', give('save'), { skin: 'main', icon: 'save', id: 'card-save' }), key('Enlarge', enlarge, { id: 'card-large', tip: 'See the card as large as the screen allows' }), key('Copy', give('copy'), { id: 'card-copy', tip: 'Copy the card as an image' }), Object.assign(key('Save GIF', () => this.host.save('card'), { id: 'card-gif', job: 'card', tip: 'The card with a moving picture' }))),
-      h('p', { class: 'hint' }, '1200 × 630 pixels, the size most sites show for a shared picture. The GIF moves, at half that size. The facts come from the seed and the settings.')];
+    return [box, group('tiles', act('PNG', 'save', 'Save the card as an image, 1200 × 630 pixels', give('save'), { id: 'card-save', lead: true }), act('GIF', 'film', 'Save the card with a moving picture, at half the size', () => this.host.save('card'), { id: 'card-gif', job: 'card' }),
+      act('Copy', 'copy', 'Copy the card as an image', give('copy'), { id: 'card-copy' }), act('Enlarge', 'maximize', 'See the card as large as the screen allows', enlarge, { id: 'card-large' }))];
   }
 
   private about(): Node[] {
@@ -230,28 +268,19 @@ export class Panel {
       h('p', {}, link('Report a problem', `${REPO}/issues`)), h('p', {}, link('License: PolyForm Noncommercial', `${REPO}/blob/main/LICENSE`)), h('p', {}, link('Fonts and libraries', './licenses.txt'))];
   }
 
-  private quick(): Node[] {
-    const r = this.host.recipe(), out: Node[] = [];
-    for (const [sk, sec] of Object.entries(SCHEMA)) {
-      const items = Object.entries(sec.params).filter(([, p]) => p.basic).map(([k]) => `${sk}.${k}`);
-      if ((sec.scales && !sec.scales.includes(r.scale)) || !items.length) continue;
-      out.push(h('span', { class: 'label strong' }, sec.label), ...this.knobs(items));
-    }
-    return out;
-  }
 
   private maths(): Node[] {
     const r = this.host.recipe();
     const editor = (id: string, label: string, sig: string, help: string, get: () => string, set: (v: string) => void): HTMLElement => {
       const area = h('textarea', { id: `f-${id}`, rows: 2, spellcheck: 'false', 'aria-describedby': `h-${id} e-${id}`, input: () => set(area.value), change: () => this.host.commit() });
-      const err = h('p', { class: 'error-text', id: `e-${id}` }), lamp = h('i', { class: 'lamp' });
+      const err = h('p', { class: 'error-text', id: `e-${id}` }), lamp = h('i', { class: 'led' });
       this.refreshers.push(() => {
         if (document.activeElement !== area) area.value = get();
         const e = this.host.errors().find((x) => x.fn === id);
         err.textContent = e?.message ?? ''; lamp.classList.toggle('bad', !!e);
         area.setAttribute('aria-invalid', String(!!e));
       });
-      return h('div', { class: 'fn' }, h('label', { for: `f-${id}` }, lamp, label, h('code', {}, sig)), h('p', { id: `h-${id}`, class: 'hint' }, help), skin(h('div', { class: 'glass' }, area), 'screen'), err);
+      return h('div', { class: 'fn' }, h('label', { for: `f-${id}` }, lamp, label, h('code', {}, sig)), h('p', { id: `h-${id}`, class: 'hint' }, help), h('div', { class: 'glass' }, area), err);
     };
     const general = h('p', { class: 'error-text' });
     this.refreshers.push(() => { general.textContent = this.host.errors().filter((e) => !e.fn).map((e) => e.message).join('\n'); });
@@ -273,33 +302,26 @@ export class Panel {
       if (document.activeElement !== area) area.value = this.host.text();
       msg.textContent = this.host.problems().join('\n');
     });
-    return [h('p', { class: 'hint' }, 'This is the whole picture. The controls edit it, and it edits the controls. Anything you leave out uses its default.'), skin(h('div', { class: 'glass' }, area), 'screen'), msg,
+    return [h('p', { class: 'hint' }, 'This is the whole picture. The controls edit it, and it edits the controls. Anything you leave out uses its default.'), h('div', { class: 'glass' }, area), msg,
       h('div', { class: 'keys' }, key('Open file', () => this.host.openFile()), key('Save file', () => this.host.saveFile()), key('Copy YAML', () => this.host.copy('yaml')))];
   }
 
   private share(): Node[] {
-    const row = (kind: 'link' | 'string' | 'yaml', label: string, about: string): Node[] => [h('div', { class: 'offer' }, key(label, () => this.host.copy(kind), { id: `copy-${kind}`, icon: kind === 'link' ? 'link' : undefined, skin: kind === 'link' ? 'main' : 'flat' }), h('p', { class: 'hint' }, about))];
-    return [...row('link', 'Copy link', 'Opens this picture in the generator. It holds the whole recipe.'), ...row('string', 'Copy string', 'The same recipe as one short piece of text, to paste in Import.'),
-      ...row('yaml', 'Copy YAML', 'Readable text you can edit.'), h('div', { class: 'offer' }, key('Save file', () => this.host.saveFile()), h('p', { class: 'hint' }, 'The YAML as a file.'))];
+    const copy = (kind: 'link' | 'string' | 'yaml', label: string, ic: string, tip: string): HTMLElement => act(label, ic, tip, () => this.host.copy(kind), { id: `copy-${kind}`, lead: kind === 'link' });
+    return [h('span', { class: 'label' }, 'Copy'), group('tiles', copy('link', 'Link', 'link', 'A link that opens this picture here'), copy('string', 'String', 'text', 'The whole recipe as one short piece of text, to paste in Import'), copy('yaml', 'YAML', 'lines', 'The recipe as text you can read and edit')),
+      h('span', { class: 'label' }, 'File'), group('tiles', act('Save', 'save', 'Save the recipe as a YAML file', () => this.host.saveFile(), { id: 'save-file' }), act('Import', 'load', 'Load a link, a string, YAML or a file', () => this.go('share', 'import'), { id: 'open-import' }))];
   }
   private import(): Node[] {
     const area = h('textarea', { id: 'import', spellcheck: 'false', rows: 7, 'aria-label': 'Paste a recipe', placeholder: 'Paste a link, a string or YAML' }), msg = h('p', { class: 'error-text', role: 'alert' });
-    return [h('p', { class: 'hint' }, 'This replaces the current picture. Undo brings it back.'), skin(h('div', { class: 'glass' }, area), 'screen'), msg,
+    return [h('p', { class: 'hint' }, 'This replaces the current picture. Undo brings it back.'), h('div', { class: 'glass' }, area), msg,
       h('div', { class: 'keys' }, key('Load', () => void this.host.importText(area.value).then((e) => { msg.textContent = e ?? ''; }), { skin: 'main', id: 'import-load' }), key('Open file', () => this.host.openFile()))];
   }
 
   private random(): Node[] {
-    const chosen = key('Randomize these', () => this.host.randomize(this.aspects), { id: 'random-chosen' }), keys = ASPECT_LABELS.map(([a, label, tip]) => {
-      const b = key(label, () => { if (!this.aspects.delete(a)) this.aspects.add(a); show(); }, { tip, pressed: false, class: 'toggle' });
-      b.dataset.aspect = a;
-      return b;
-    });
-    const show = (): void => { for (const b of keys) b.setAttribute('aria-pressed', String(this.aspects.has(b.dataset.aspect as Aspect))); chosen.disabled = !this.aspects.size; };
-    show();
-    return [
-      h('div', { class: 'offer' }, key('Everything', () => this.host.randomAll(), { skin: 'main', icon: 'dice', id: 'random-all' }), h('p', { class: 'hint' }, 'A completely new object, at any scale.')),
-      h('div', { class: 'offer' }, key('Surprise me', () => this.host.randomize(SURPRISE), { id: 'random-surprise' }), h('p', { class: 'hint' }, 'Keeps the scale, camera and pixel style.')),
-      h('div', { class: 'offer' }, key('New seed', () => this.host.randomSeed(), { id: 'random-seed' }), h('p', { class: 'hint' }, 'The same settings, a different place.')),
-      h('span', { class: 'label' }, 'Only change what is pressed in'), group('aspects', ...keys), h('div', { class: 'keys' }, chosen)];
+    const scale = this.host.recipe().scale, has = (section: string): boolean => SCHEMA[section]?.scales?.includes(scale) ?? true;
+    const only = ASPECT_LABELS.filter(([a]) => has(ASPECT_LOOK[a][1]));
+    return [h('span', { class: 'label' }, 'A new place'), group('tiles', act('All', 'dice', 'A completely new object, of any type', () => this.host.randomAll(), { id: 'random-all', lead: true }),
+      act('Remix', 'gift', 'New everything, but the same type, camera and style', () => this.host.randomize(SURPRISE), { id: 'random-surprise' }), act('Seed', 'number', 'The same settings with a new seed', () => this.host.randomSeed(), { id: 'random-seed' })),
+      h('span', { class: 'label' }, 'Only change'), group('tiles', ...only.map(([a, label, tip]) => act(label, ASPECT_LOOK[a][0], tip, () => this.host.randomize([a]), { id: `random-${a}` })))];
   }
 }

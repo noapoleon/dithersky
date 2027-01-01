@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts",
     "links": "node scripts/links.ts",
+    "cards": "node scripts/cards.ts",
     "thumbs": "node scripts/thumbs.ts",
     "readme-gifs": "node scripts/readme.ts",
     "preview-image": "node scripts/preview.ts",

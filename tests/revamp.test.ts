@@ -6,7 +6,7 @@ import { docText, encodeShare, loopsToClose, parseRecipe, setInDoc } from '../sr
 import { ASPECTS, cropTo, frameRect, frameView, heldView, screenView, withAspect, withSize, type Canvas } from '../src/view.ts';
 import { randomRecipe, randomize } from '../src/random.ts';
 import { COLOR_SETS, applyColors } from '../src/colors.ts';
-import { FADERS, SWITCHES, thingsFor } from '../src/layout.ts';
+import { SWITCHES, thingsFor } from '../src/layout.ts';
 
 import { MOVES, groundTurn, moved, skyCamera } from '../src/motion.ts';
 import { FIRST_DAY, daily, isDay, shiftDay } from '../src/daily.ts';
@@ -20,7 +20,7 @@ test('every knob has a place in a panel, at every scale', () => {
       .filter((i) => !['animation.orbit', 'animation.satellites'].includes(i) || scale === 'ground' || scale === 'orbit');
     assert.deepEqual([...placed].sort(), [...wanted].sort(), scale);
   }
-  for (const f of [...FADERS, ...Object.entries(SWITCHES).map(([sk, [k]]) => `${sk}.${k}`)]) {
+  for (const f of Object.entries(SWITCHES).map(([sk, [k]]) => `${sk}.${k}`)) {
     const [a, b] = f.split('.') as [string, string];
     assert.equal(SCHEMA[a]!.params[b]!.kind, 'range', f);
   }

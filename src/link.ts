@@ -1,5 +1,5 @@
 // Share links. A link holds the whole recipe, so nothing is stored anywhere:
-//   #2-quasar            a preset, untouched
+//   #2-quasar            a preset, untouched. /2-quasar/ is a page that leads there, with its ID card as the preview
 //   #2-quasar=k3Jx…      a preset, and what was changed in it
 //   #2=k3Jx…             everything that is not at its default
 //   #r=…                 version 1, squeezed YAML. Still read, no longer made
@@ -13,6 +13,7 @@ import { TABLE } from './link-table.ts';
 import { VERSION, decodeShare, docText, inflate, deflate, parseRecipe, setInDoc } from './recipe.ts';
 import { FUNCTIONS, SCALES, type Value } from './schema.ts';
 
+export const SITE = 'dithersky.noalegrand.com';
 /** The oldest version that can still be read. */
 export const OLDEST = 1;
 /** Defaults that have changed since a version. */
@@ -164,7 +165,7 @@ export async function readLink(hash: string, bases: readonly Base[]): Promise<st
 export async function readImport(input: string, bases: readonly Base[]): Promise<string> {
   const text = input.trim();
   if (!text) throw new Error('Paste a recipe first.');
-  const isURL = /^https?:\/\/\S+$/.test(text), part = isURL ? (text.split('#')[1] ?? '') : text.replace(/^#(?=\S+$)/, ''), found = await readLink(part, bases);
+  const isURL = /^https?:\/\/\S+$/.test(text), part = isURL ? (text.split('#')[1] ?? /\/(\d+-[a-z0-9-]+)\/?$/.exec(text)?.[1] ?? '') : text.replace(/^#(?=\S+$)/, ''), found = await readLink(part, bases);
   if (found !== null) return found;
   if (isURL) throw new Error('This link does not hold a recipe.');
   if (/^[\w-]{16,}$/.test(text)) return (await readLink(`r=${text}`, bases))!;

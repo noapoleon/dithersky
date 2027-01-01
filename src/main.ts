@@ -4,22 +4,21 @@ import { encodeLink, readImport, readLink, readYAML, stamp } from './link.ts';
 import { CompileError, Renderer, type ShaderError } from './renderer.ts';
 import { attachControls, targetsFor } from './controls.ts';
 import { download, encodeGIF, exportPNG, slug } from './export.ts';
-import { Panel, TOOLS } from './ui.ts';
+import { Panel, TOOLS, settingsPage } from './ui.ts';
 import { BASES, PRESETS } from './presets.ts';
 import { heldView, screenView, uvOnScreen, type View } from './view.ts';
 import { Cabin, fitRows } from './cabin.ts';
 import { facts } from './facts.ts';
 import { glow } from './glow.ts';
 import { attachFlicker } from './flicker.ts';
-import { attachSounds, setSound, soundOn } from './sound.ts';
+import { attachSounds, soundOn } from './sound.ts';
 import { Photo } from './photo.ts';
-import { Today } from './today.ts';
-import { isOn, thingsFor } from './layout.ts';
+import { thingsFor } from './layout.ts';
 import { group, h, key } from './dom.ts';
-import { ART, CELL, CELL0, cells, dots, icon, installSprites, skin, unskin, snugTimeline } from './metal.ts';
+import { ART, CELL, CELL0, cells, dots, icon, installSprites, skin, snugTimeline } from './metal.ts';
 import { newSeed, randomRecipe, randomize, randomizeSections } from './random.ts';
 import { applyColors } from './colors.ts';
-import { Sign } from './sign.ts';
+import { Sign, rods } from './sign.ts';
 import { tune } from './music.ts';
 import { cardFrame, drawCard, movePicture } from './card.ts';
 import { daily, dayOf, isDay, longDay } from './daily.ts';
@@ -29,7 +28,7 @@ import { drawSheet } from './sheet.ts';
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const STORE = 'celestial-recipe';
 const viewport = $('viewport'), canvas = $<HTMLCanvasElement>('canvas');
-const narrow = matchMedia('(max-width: 999px)'), wide = matchMedia('(min-width: 1400px)'), still = matchMedia('(prefers-reduced-motion: reduce)');
+const narrow = matchMedia('(max-width: 999px)'), still = matchMedia('(prefers-reduced-motion: reduce)');
 
 let state: Parsed = parseRecipe(PRESETS[0]!.text);
 let text = PRESETS[0]!.text;       // what the YAML tab shows; may be mid-edit and invalid
@@ -111,7 +110,6 @@ function frame(now: number): void {
 // ------------------------------------------------------------ what is on screen
 let view!: View;
 let drawnView = '', glide = { x: 0, y: 0 };
-const SETTINGS = 540; // the case and its margin
 /** Fits the picture above the console. In photo mode the whole frame has to be visible. */
 function layoutView(): View {
   const W = innerWidth, H = innerHeight, screen = { w: W, h: H, dpr: devicePixelRatio || 1 };
@@ -120,13 +118,14 @@ function layoutView(): View {
     const m = narrow.matches ? 12 : 28, area = { x: m, y: m, w: W - 2 * m, h: Math.max(80, H - $('photo').offsetHeight - 2 * m) };
     return screenView(state.recipe, screen, area, { x: W / 2 + glide.x, y: area.y + area.h / 2 + glide.y });
   }
-  const open = cabin.aside(), deck = $('deck').offsetHeight * cabin.out('deck');
+  const open = cabin.aside(), deck = standing() * cabin.out('deck');
   let x = W / 2, y = (H - deck) / 2;
   // Step aside for the settings, so the subject stays in sight. Every panel counts as the same size,
   // so going from one to the next leaves the view where it is.
-  if (narrow.matches) y -= (H * 0.36 * open) / 2;
-  else x -= ((SETTINGS + Math.max(0, (W - 1440) / 2)) / 2) * open;
-  return screenView(state.recipe, screen, { x: 0, y: 0, w: W, h: H }, { x: x + glide.x, y: Math.max(y, H * 0.12) + glide.y });
+  const m = $('main');
+  if (narrow.matches) y += (m.offsetTop / 2 - y) * open;
+  else { const from = m.offsetLeft + m.offsetWidth; x += (Math.min((from + W) / 2, Math.max(from + 190, (from + W - 305) / 2)) - x) * open; } // between the tablet and the signs
+  return screenView(state.recipe, screen, { x: 0, y: 0, w: W, h: H }, { x: x + glide.x, y: Math.max(y, 72) + glide.y });
 }
 function follow(): void {
   view = layoutView();
@@ -154,7 +153,7 @@ let saveTimer = 0;
 function changed(rebuild = false): void {
   if (rebuild) { chrome(); panel.build(); } else panel.refresh();
   photo.refresh();
-  lamps(); glow($('main'), $('deck'), $('photo'));
+  glow($('deck'), $('photo'));
   draw();
 }
 function set(path: string[], value: Value): void {
@@ -233,7 +232,8 @@ const saveFile = (): void => download(new Blob([stamp(text)], { type: 'text/yaml
 async function copy(kind: 'link' | 'yaml' | 'string'): Promise<void> {
   let packed = '';
   try { if (kind !== 'yaml') packed = await encodeLink(text, BASES); } catch { toast('Fix the recipe first, then copy it.', true); return; }
-  const url = `${location.origin}${location.pathname}#${packed}`;
+  // An untouched preset has a page of its own, which gives the link its ID card as a preview
+  const url = packed.includes('=') ? `${location.origin}${location.pathname}#${packed}` : new URL(`./${packed}/`, location.origin + location.pathname).href;
   const done = { link: 'Link copied. It holds the whole recipe.', yaml: 'YAML copied.', string: 'String copied. Paste it in Share, Import.' }[kind];
   try { await navigator.clipboard.writeText(kind === 'yaml' ? stamp(text) : kind === 'string' ? packed : url); toast(done); } catch {
     if (kind === 'link') { replaceURL(url); toast('Copy the link from the address bar.'); } else toast('The browser blocked copying. Use Save file instead.', true);
@@ -251,24 +251,11 @@ const host = { recipe: () => state.recipe, set, commit };
 const panel = new Panel($('main'), {
   ...host, text: () => text, errors: () => errors, problems: () => problems, setText, loadPreset: load, openFile, saveFile, copy: (k) => void copy(k), importText,
   colorSet: (c) => edit(() => applyColors(state.doc, state.recipe, c)),
-  turn: (then) => cabin.squeeze(() => { then(); selected = panel.target ?? selected; place(); marks(); }),
+  turned: () => { note(); selected = panel.target ?? selected; marks(); cabin.start(); },
   randomAll: () => load(randomRecipe(state.recipe)),
   randomize: (a) => edit(() => randomize(state.doc, state.recipe, a)),
   randomizeKnobs: (paths) => edit(() => randomizeSections(state.doc, state.recipe, paths)),
   randomSeed: () => { set(['seed'], newSeed()); commit(); },
-  shut: () => shut(), saver: () => saver(), save: (k) => void run(k),
-  card: () => { if (busy || errors.length) return null; const day = dayOf(); return drawCard(renderer, state.recipe, time, text === daily(day).text ? longDay(day) : undefined); },
-  moveCard: (c, seconds) => { if (!busy && !errors.length) movePicture(c, renderer, state.recipe, (time + seconds / (state.recipe.values.animation!.duration as number)) % (loopsToClose(state.recipe) ?? 1000)); },
-  give: (c, name, how) => void give(c, name, how), resized: () => place(),
-});
-async function give(c: HTMLCanvasElement, name: string, how: 'save' | 'copy'): Promise<void> {
-  const blob = new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('The browser could not make the image.'))), 'image/png'));
-  try {
-    if (how === 'save') { download(await blob, `${slug(name)}.png`); toast('Card saved.'); } else { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); toast('Image copied.'); }
-  } catch { toast(how === 'copy' ? 'The browser blocked copying. Save the card instead.' : 'Could not save the card.', true); }
-}
-const today = new Today($('today'), {
-  load, card: () => open('card'), opening: () => { if (cabin.is('main')) shut(); },
   thumb: (r, n) => {
     if (busy) return null;
     const s = structuredClone(r), k = 1024 / n, c = h('canvas', { width: n, height: n });
@@ -278,7 +265,17 @@ const today = new Today($('today'), {
     return c;
   },
   copyDay: (day) => { const url = `${location.origin}${location.pathname}#day=${day}`; navigator.clipboard.writeText(url).then(() => toast('Link copied.'), () => { replaceURL(url); toast('Copy the link from the address bar.'); }); },
+  shut: () => shut(), saver: () => saver(), save: (k) => void run(k),
+  card: () => { if (busy || errors.length) return null; const day = dayOf(); return drawCard(renderer, state.recipe, time, text === daily(day).text ? longDay(day) : undefined); },
+  moveCard: (c, seconds) => { if (!busy && !errors.length) movePicture(c, renderer, state.recipe, (time + seconds / (state.recipe.values.animation!.duration as number)) % (loopsToClose(state.recipe) ?? 1000)); },
+  give: (c, name, how) => void give(c, name, how),
 });
+async function give(c: HTMLCanvasElement, name: string, how: 'save' | 'copy'): Promise<void> {
+  const blob = new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('The browser could not make the image.'))), 'image/png'));
+  try {
+    if (how === 'save') { download(await blob, `${slug(name)}.png`); toast('Card saved.'); } else { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); toast('Image copied.'); }
+  } catch { toast(how === 'copy' ? 'The browser blocked copying. Save the card instead.' : 'Could not save the card.', true); }
+}
 const cabin = new Cabin(() => { if (ready) follow(); });
 const photo = new Photo($('photo'), {
   ...host, view: () => view, save: (k) => void run(k), busy: () => busy, close: () => camera(false), settle: settleView,
@@ -296,76 +293,51 @@ const dialKeys = DIAL.map(({ scale, label }, i) => h('button', { type: 'button',
 const dialRange = h('input', { type: 'range', class: 'dial-range', min: 0, max: DIAL.length - 1, step: 1, 'aria-label': 'Scale', 'data-tip': 'From the ground up to black holes', input: () => setScale(DIAL[dialRange.valueAsNumber]!.scale) });
 const scaleMenu = skin(h('select', { id: 'scale-menu', 'aria-label': 'Scale', change: () => setScale(scaleMenu.value as Scale) }, ...DIAL.map((d) => h('option', { value: d.scale }, d.label))), 'drop');
 const dial = h('nav', { id: 'dial', 'data-metal': 'dial', 'aria-label': 'Scale' }, h('div', { id: 'scales', role: 'group', 'aria-label': 'Scale' }, ...dialKeys), h('i', { class: 'dial-mark' }), dialRange);
-const keypad = h('nav', { id: 'keypad', 'data-metal': 'keypad', 'aria-label': 'What to change' });
 
-/** A large key with an icon, a name and a light for each layer you can switch off. */
-function pad(label: string, ic: string, tip: string, click: () => void, layers: string[] = [], short = label): HTMLButtonElement {
-  return skin(h('button', { type: 'button', class: 'k padkey', 'data-tip': tip, 'aria-label': label, 'aria-pressed': 'false', click }, icon(ic, true), h('span', {}, short), ...(layers.length ? [h('span', { class: 'leds' }, ...layers.map((l) => h('i', { class: 'lamp led', 'data-layer': l })))] : [])), 'pad');
+/** A large key with an icon and a name. */
+function pad(label: string, ic: string, tip: string, click: () => void, short = label): HTMLButtonElement {
+  return skin(h('button', { type: 'button', class: 'k padkey', 'data-tip': tip, 'aria-label': label, 'aria-pressed': 'false', click }, icon(ic, true), h('span', {}, short)), 'pad');
 }
-let listedFor = '';
-/** The scale and the keypad. What is in the scene comes first; the picture's own settings keep their place at the end. */
+/** The scale. */
 function chrome(): void {
   const scale = state.recipe.scale, targets = targetsFor(scale);
   if (!(selected in targets)) selected = Object.keys(targets)[0]!;
-  if (!panel.exists(panel.shown)) panel.show(thingsFor(scale)[0]!.id);
+  if (!panel.exists(panel.shown)) panel.show('home');
   dialKeys.forEach((b, i) => { const on = DIAL[i]!.scale === scale; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('amber', on); });
   const stop = DIAL.findIndex((d) => d.scale === scale); dial.classList.toggle('odd', stop % 2 === 1); dialRange.value = String(stop); dialRange.setAttribute('aria-valuetext', LABELS[scale]); dial.style.setProperty('--n', dialRange.value); scaleMenu.value = scale;
-  if (listedFor !== scale) {
-    listedFor = scale;
-    const things = thingsFor(scale), keys = things.map((t) => {
-      const b = pad(t.label, t.icon, t.pages.length > 1 ? t.pages.map((p) => p.label).join(', ') : `Change ${t.label.toLowerCase()}`, () => toggle(t.id), t.pages.flatMap((p) => p.layer ?? []), t.short);
-      b.dataset.thing = t.id;
-      return b;
-    }), scene = things.filter((t) => t.group === 'scene').length;
-    const more = ([['presets', 'presets', 'Start from a finished picture'], ['random', 'dice', 'Roll a new object, or parts of one'], ['card', 'card', 'A card with the picture and the facts, to save or share']] as const).map(([id, ic, t]) => { const b = pad(TOOLS[id]!.label, ic, t, () => toggle(id)); b.dataset.tool = id; b.id = `open-${id}`; return b; });
-    const well = (name: string, label: string, list: HTMLElement[], size: number): HTMLElement => {
-      const w = group(`well ${name}`, ...list, ...Array.from({ length: Math.max(0, size - list.length) }, () => skin(h('button', { type: 'button', class: 'k padkey locked', tabindex: -1, 'aria-hidden': 'true', 'data-tip': 'Locked: nothing to change here at this scale' }), 'lock')));
-      w.dataset.metal = 'well'; w.setAttribute('role', 'group'); w.setAttribute('aria-label', label); return w;
-    };
-    unskin(keypad);
-    // What is out there, how it is shown, and where to start
-    keypad.replaceChildren(well('scene', 'Scene', keys.slice(0, scene), 6), well('picture', 'Picture', [...keys.slice(scene), more[2]!], 4), well('library', 'Library', more.slice(0, 2), 2));
-  }
-  lamps(); marks();
+  marks();
 }
-/** Lamps on the keypad: is this layer in the picture? */
-function lamps(): void {
-  for (const b of keypad.querySelectorAll<HTMLElement>('[data-layer]')) b.classList.toggle('off', !isOn(state.recipe, b.dataset.layer!));
-}
-/** Which keys are lit. */
+/** Which key is lit: the one that brought the page. */
 function marks(): void {
-  const open = cabin.is('main') ? panel.shown : '';
-  for (const b of keypad.querySelectorAll<HTMLElement>('[data-thing]')) {
-    b.setAttribute('aria-pressed', String(b.dataset.thing === open));
-  }
-  for (const b of $('deck').querySelectorAll<HTMLElement>('[data-tool]')) b.setAttribute('aria-pressed', String(b.dataset.tool === open));
+  const at = !cabin.is('main') ? '' : settingsPage(panel.shown) ? 'home' : panel.shown;
+  for (const b of $('deck').querySelectorAll<HTMLElement>('[data-tool]')) b.setAttribute('aria-pressed', String(b.dataset.tool === at));
   display();
 }
 /** Chosen by clicking the scene or with a shortcut: the open settings follow, but nothing opens by itself. */
 function select(id: string): void {
   selected = id;
-  if (cabin.is('main') && !(panel.shown in TOOLS) && panel.target !== id) for (const t of thingsFor(state.recipe.scale)) {
+  if (cabin.is('main') && settingsPage(panel.shown) && panel.target !== id) for (const t of thingsFor(state.recipe.scale)) {
     const i = t.pages.findIndex((p) => (p.target ?? t.target) === id);
     if (i >= 0) { open(t.id, String(i)); return; }
   }
   marks();
 }
-/** Brings a panel out. If another one is out, that one goes back first. */
-function open(id: string, page?: string): void {
-  const swap = panel.shown !== id, out = (): void => { panel.show(id, page); selected = panel.target ?? selected; cabin.set('main', true); place(); marks(); glow($('main')); };
-  cabin.cancel();
-  if (swap) cabin.swap(out); else out();
-}
+/** The page of settings that was last open. Settings brings it back, whatever else was on the tablet since. */
+let last: [id: string, page?: string] = ['home'];
+const note = (): void => { if (settingsPage(panel.shown)) last = [panel.shown, panel.current || undefined]; };
+/** Shows a page on the tablet. */
+function open(id: string, page?: string): void { panel.show(id, page); note(); selected = panel.target ?? selected; cabin.set('main', true); place(); marks(); }
 function shut(): void {
-  const had = $('main').contains(document.activeElement), id = panel.shown;
-  cabin.cancel(); cabin.set('main', false);
+  const had = $('main').contains(document.activeElement), id = settingsPage(panel.shown) ? 'home' : panel.shown;
+  cabin.set('main', false);
   marks(); place();
-  if (had) (document.querySelector<HTMLElement>(`[data-thing="${id}"], [data-tool="${id}"]`) ?? viewport).focus({ preventScroll: true });
+  if (had) $(`open-${id}`).focus({ preventScroll: true });
 }
+const settings = (): void => { if (cabin.is('main') && settingsPage(panel.shown)) shut(); else { const [id, page] = panel.exists(last[0]) ? last : ['home']; open(id, page); }; };
 const toggle = (id: string): void => { if (cabin.is('main') && panel.shown === id) shut(); else open(id); };
-/** On phones the console folds to one row of keys while a panel is out. */
-const phone = (): boolean => narrow.matches && (innerWidth < 640 || innerHeight < 560), folded = (): boolean => phone() && cabin.busy;
-let wasFolded = false;
+const phone = (): boolean => narrow.matches && (innerWidth < 640 || innerHeight < 560);
+/** In a small window the two parts share one frame, and only the keys stay while the tablet is out. */
+const folded = (): boolean => narrow.matches && cabin.is('main');
 /** Puts each name under its mark on the scale, and moves neighbours apart where they would touch. */
 function names(): void {
   const D = dial.clientWidth - (dial.clientWidth % 2), gap = 6;
@@ -381,63 +353,64 @@ function names(): void {
     seen.forEach((q, i) => { q.b.style.left = `${Math.round(at[i]! / 2) * 2}px`; });
   }
 }
-/** Lays out the console for this window, and stands the case on it. */
+/** How much of the window the console takes, from the bottom. */
+const standing = (): number => $('deck').offsetHeight;
+/** Lays out the console for this window, and stands the tablet on its left part. */
 function place(): void {
-  const folds = folded();
-  if ($('deck').classList.toggle('fold', folds) !== wasFolded) { wasFolded = folds; keypad.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
-  const W = innerWidth, H = innerHeight, deck = $('deck'), main = $('main'), mode = wide.matches ? 'wide' : narrow.matches ? 'narrow' : 'mid';
-  const w = Math.floor((mode === 'wide' ? Math.min(1440, W) : mode === 'mid' ? W : Math.min(660, W)) / 6) * 6, x = Math.floor((W - w) / 6) * 3;
-  if (deck.dataset.mode !== mode) { deck.dataset.mode = mode; deck.classList.toggle('tiny', false); }
-  deck.classList.toggle('tiny', phone()); deck.classList.toggle('low', phone() && H < 560);
+  const W = innerWidth, H = innerHeight, deck = $('deck'), main = $('main'), small = narrow.matches, low = small && H < 560, folds = folded(), six = (n: number): number => Math.floor(n / 6) * 6;
+  deck.dataset.mode = small && !low ? 'stack' : 'wide';
+  for (const [c, on] of Object.entries({ stack: small && !low, low, fold: folds, one: folds, tiny: phone() })) deck.classList.toggle(c, on);
+  photoKey.querySelector('span')!.textContent = small ? 'Photo' : 'Photo mode';
+  if ((photoKey.parentElement === keypad) !== small) (small ? keypad : beside).append(photoKey);
+  const w = !small ? six(Math.min(1440, W)) : six(Math.min(folds ? 540 : low ? 846 : 618, W - 6)), x = Math.floor((W - w) / 6) * 3;
   deck.style.width = `${w}px`; deck.style.left = `${x}px`;
   // Whole cells fill the timeline, and the play key takes what is left of the row
-  const line = timeline.parentElement!, room = Math.floor(line.clientWidth / ART) * ART - 9, long = snugTimeline(room - 54);
-  play.style.width = `${room - long}px`; timeline.style.width = `${long}px`;
-  for (const q of [deck, main, $('photo')]) fitRows(q);
+  const line = timeline.parentElement!, room = Math.floor(line.clientWidth / ART) * ART - 9;
+  if (line.clientWidth) { const long = snugTimeline(room - 54); play.style.width = `${room - long}px`; timeline.style.width = `${long}px`; }
+  for (const q of [deck, $('photo')]) fitRows(q);
   names();
-  const shoulder = H - deck.offsetHeight + (mode === 'wide' ? 113 : mode === 'mid' ? 29 : 8);
-  // The lift is as tall as the window allows. It is the same for every page, so the tabs stay under the pointer
-  const small = mode === 'narrow', least = small ? 88 : mode === 'mid' ? 72 : 84, tight = deck.classList.contains('tiny'), lift = small ? 88 : Math.round(Math.max(least, Math.min(186, least + H - 860)) / 3) * 3;
-  main.style.maxHeight = `${Math.floor(Math.max(220, small ? Math.min(shoulder - lift - 8, tight ? (H < 560 ? H : H * 0.54) : H * 0.46) : shoulder - lift - 8) / 3) * 3}px`;
-  // Pages come out a whole number of art pixels tall, or the bottom bar would shift a little between tabs
-  const body = main.querySelector<HTMLElement>('.body');
-  if (body) { const had = Number(body.dataset.pad ?? 0), extra = (3 - ((main.offsetHeight - had) % 3)) % 3; if (extra !== had) { body.dataset.pad = String(extra); body.style.paddingBottom = `${36 + extra}px`; } }
-  main.style.top = `${Math.round((shoulder - lift - main.offsetHeight) / 3) * 3}px`;
-  const mw = main.offsetWidth;
-  main.style.left = `${Math.round(Math.min(W - mw - 4, small ? (W - mw) / 2 : x + w - 285 - mw / 2) / 3) * 3}px`;
+  // One size for every page, and the same width as what it stands on
+  const free = cabin.shoulder() - 9, tall = Math.floor(Math.max(180, Math.min(540, free, low || !small ? free : H * 0.56)) / ART) * ART, mw = small ? six(Math.min(540, W - 6)) : $('info').offsetWidth;
+  main.style.width = `${mw}px`; main.style.height = `${tall}px`;
+  main.style.left = `${small ? Math.floor((W - mw) / 6) * 3 : x + 9}px`; main.style.top = `${Math.ceil((cabin.shoulder() - tall) / ART) * ART}px`;
   signs(folds || hidden || photo.active);
   cabin.start();
 }
 /** Pulls the signs up. An open panel that reaches one sends it away too, so neither hides the other. */
 function signs(away: boolean): void {
-  const m = $('main'), hit = (q: HTMLElement): boolean => cabin.busy && m.offsetTop < q.offsetHeight + 6 && m.offsetLeft < q.offsetLeft + q.offsetWidth + 6 && m.offsetLeft + m.offsetWidth > q.offsetLeft - 6;
-  sign.away(away || hit($('sign'))); today.away(away || hit($('today')));
+  const m = $('main'), hit = (q: HTMLElement): boolean => cabin.is('main') && m.offsetTop < q.offsetHeight + 6 && m.offsetLeft < q.offsetLeft + q.offsetWidth + 6 && m.offsetLeft + m.offsetWidth > q.offsetLeft - 6;
+  sign.away(away || hit($('sign'))); const up = away || hit(plate) || folded(); plate.classList.toggle('away', up);
 }
-cabin.shoulder = () => innerHeight - $('deck').offsetHeight + (wide.matches ? 113 : narrow.matches ? 8 : 29);
+cabin.shoulder = () => innerHeight - $('deck').offsetHeight + $('info').offsetTop;
 
 // --------------------------------------------------------------------- deck
-const sign = new Sign($('sign'), { camera: () => camera(true), picture: () => picture(true) });
-const kindEl = h('p', { id: 'kind' }), rowsEl = h('div', { id: 'rows' }), title = h('p', { id: 'name' }), statusEl = h('p', { id: 'status' }), scaleName = h('span', { class: 't' });
+const sign = new Sign($('sign'), { picture: () => picture(true) });
+const kindEl = h('p', { id: 'kind' }), title = h('p', { id: 'name' }), plate = h('section', { id: 'plate', class: 'sign', 'aria-hidden': 'true' }), plateName = h('b', { class: 'amber' }), plateKind = h('span', {}), statusEl = h('p', { id: 'status' }), glyph = h('span', { id: 'glyph' });
+/** The sign for each kind of place. */
+const GLYPHS: Record<Scale, string> = { ground: 'ground', ringworld: 'ringworld', orbit: 'planet', comet: 'comet', system: 'system', nebula: 'nebula', remnant: 'remnant', galaxy: 'galaxy', merger: 'merger', cluster: 'cluster', blackhole: 'hole', pulsar: 'pulsar', wormhole: 'wormhole' };
 let tip = '', busyWith: string | null = null; // a move in progress, from the controls
-/** The facts take turns on the screen. */
-let factPage = 0;
-setInterval(() => { if (!document.hidden && !tip && !busyWith && cabin.is('deck')) { factPage++; display(); } }, 5000);
-const short = (v: string): string => v.replace(' light years', ' ly').replace(' million', 'M').replace(' billion', 'B').replace(' years', ' yr').replace(' of the limit', '');
 function display(): void {
   const name = busyWith ? 'Enter keeps, Esc cancels' : state.recipe.name;
   title.replaceChildren(h('b', { class: `t amber${name.length < 11 && !busyWith ? ' display' : ''}` }, name));
-  title.classList.toggle('long', name.length >= 11 || !!busyWith);
+  title.classList.toggle('long', name.length >= 11 || !!busyWith); plateName.textContent = name;
   tune(state.recipe.seed); sign.refresh();
-  scaleName.textContent = LABELS[state.recipe.scale];
-  const say = busyWith ?? tip, f = facts(state.recipe), few = name.length < 11 && !busyWith ? 3 : 4, pages = Math.ceil(f.rows.length / few), from = (factPage % pages) * few;
-  kindEl.textContent = f.kind;
-  statusEl.textContent = say; statusEl.hidden = !say; rowsEl.hidden = !!say;
-  rowsEl.replaceChildren(...[...Array.from({ length: few }, (_, i) => f.rows[from + i] ?? ['', '']), ['G R S', targetsFor(state.recipe.scale)[selected]?.label ?? 'View']].map(([k, v]) => h('p', {}, h('span', {}, k!), h('b', {}, short(v!)))));
+  const sc = state.recipe.scale; if (glyph.dataset.scale !== sc) { glyph.dataset.scale = sc; glyph.replaceChildren(icon(GLYPHS[sc], true)); }
+  const say = busyWith ?? tip, f = facts(state.recipe);
+  kindEl.textContent = f.kind; plateKind.textContent = f.kind;
+  statusEl.textContent = say; statusEl.hidden = !say; kindEl.hidden = seedLine.hidden = !!say;
   const seed = $<HTMLInputElement>('seed');
   if (seed && document.activeElement !== seed) seed.value = String(state.recipe.seed);
   glow($('deck'));
 }
-const tool = (id: string, ic: string, tipText: string): HTMLButtonElement => { const b = key(TOOLS[id]!.label, () => toggle(id), { icon: ic, tip: tipText, id: `open-${id}`, pressed: false }); b.dataset.tool = id; return b; };
+/** The keys that bring up the tablet. Nothing on the tablet leads to another one of these, so there is one way to everything. */
+const keypad = group('well', ...(['home', 'presets', 'random', 'card', 'share', 'help'] as const).map((id) => {
+  const t = id === 'home' ? { label: 'Settings', icon: 'tune', tip: 'Everything you can change in this place' } : TOOLS[id]!, b = pad(t.label, t.icon, t.tip, () => (id === 'home' ? settings() : toggle(id)));
+  b.id = `open-${id}`; b.dataset.tool = id; return b;
+}));
+keypad.id = 'keypad'; keypad.dataset.metal = 'well';
+/** It has a place of its own in a wide window, and joins the other keys in a small one. */
+const photoKey = skin(h('button', { type: 'button', class: 'k padkey', id: 'open-photo', 'aria-label': 'Photo mode', 'data-tip': 'Frame the picture, then save it as a PNG, GIF, video or sprites', click: () => camera(true) }, icon('camera', true), h('span', {}, 'Photo mode')), 'main');
+const beside = group('spot', photoKey); beside.dataset.metal = 'tray';
 const play = key('', () => togglePlay(), { skin: 'flat', icon: 'play', id: 'play', tip: 'Play or pause' });
 const slider = h('input', { id: 'time', type: 'range', min: 0, max: 1, step: 0.001, value: 0, 'aria-label': 'Time in the loop', 'data-tip': 'Time in the loop', input: () => {
   time = Math.floor(time) + Math.min(slider.valueAsNumber, 0.999); fillTime(); if (playing) togglePlay(); draw();
@@ -447,22 +420,18 @@ const seedInput = skin(h('input', { id: 'seed', class: 'num', type: 'number', mi
   if (Number.isFinite(seedInput.valueAsNumber)) { set(['seed'], Math.min(999_999, Math.max(0, Math.round(seedInput.valueAsNumber)))); commit(); }
   seedInput.value = String(state.recipe.seed);
 } }), 'screen');
-const photoKey = key('Photo mode', () => camera(true), { skin: 'main', icon: 'camera', id: 'open-photo', tip: 'Frame the picture, then save it as a PNG, GIF, video or sprites' });
-const sound = key('Sound', () => mute(), { skin: 'flat', icon: soundOn() ? 'sound' : 'mute', id: 'sound', tip: 'Sounds on or off' });
-function mute(): void { setSound(!soundOn()); sound.firstElementChild!.replaceWith(icon(soundOn() ? 'sound' : 'mute')); toast(soundOn() ? 'Sounds on' : 'Sounds off'); }
-const seedLabel = h('label', { for: 'seed', class: 't' }, 'Seed');
+function mute(): void { sign.mute(soundOn()); toast(soundOn() ? 'Sound on' : 'Sound off'); }
+const seedLine = h('div', { class: 'seedline' }, h('label', { for: 'seed', class: 't' }, 'Seed'), seedInput, glyph);
 $('deck').append(
+  h('div', { id: 'controls', 'data-metal': 'controls' }, dial,
+    h('div', { class: 'line' }, h('div', { class: 'run', 'data-metal': 'tray' }, play, timeline), scaleMenu,
+      h('div', { class: 'steps', 'data-metal': 'tray', 'data-grid': '' }, key('', () => step(history, future), { icon: 'undo', id: 'undo', tip: 'Undo' }), key('', () => step(future, history), { icon: 'redo', id: 'redo', tip: 'Redo' })), beside)),
   h('div', { id: 'info', 'data-metal': 'info' },
-    skin(h('div', { id: 'readout' }, title, kindEl, h('div', { class: 'seedline' }, seedLabel, seedInput, scaleName), rowsEl, statusEl), 'screen'),
-    key('New seed', () => { set(['seed'], newSeed()); commit(); }, { skin: 'flat', icon: 'dice', id: 'new-seed', tip: 'New seed: same settings, another place' })),
-  dial, scaleMenu, keypad,
-  h('div', { id: 'controls', 'data-metal': 'controls' },
-    h('div', { class: 'row' }, play, timeline),
-    h('div', { class: 'lower' }, photoKey, h('div', { class: 'stack' },
-      h('div', { class: 'row fit' }, group('set words', tool('maths', 'maths', 'Edit the formulas and the YAML'), tool('share', 'link', 'Copy, share or import a recipe'))),
-      h('div', { class: 'row fit small' }, group('set', key('Undo', () => step(history, future), { icon: 'undo', id: 'undo', tip: 'Undo' }), key('Redo', () => step(future, history), { icon: 'redo', id: 'redo', tip: 'Redo' })), group('set', tool('help', 'help', 'Shortcuts, credits and license'), sound))))));
-photoKey.prepend(icon('photo', true));
+    h('div', { class: 'about' }, skin(h('div', { id: 'readout' }, title, kindEl, seedLine, statusEl), 'screen')),
+    keypad));
+plate.append(rods(), skin(h('div', { class: 'plate' }, skin(h('div', { class: 'nameplate' }, plateName, plateKind), 'screen')), 'sign')); $('sign').after(plate);
 for (const n of ['pointerover', 'focusin']) document.addEventListener(n, (e) => {
+  if (n === 'focusin' && !(e.target as Element).matches(':focus-visible')) return;
   const next = (e.target as Element).closest?.<HTMLElement>('[data-tip]')?.dataset.tip ?? '';
   if (next !== tip) { tip = next; display(); }
 });
@@ -479,10 +448,16 @@ function togglePlay(): void {
   draw();
 }
 
+/** The way back from the bare picture. It fades while nothing happens, and comes back with any touch or movement. */
+const restore = key('', () => picture(false), { skin: 'flat', icon: 'restore', id: 'restore', tip: 'Bring the panels back' });
+let idle = 0;
+function wake(): void { if (!hidden || saving) return; restore.classList.remove('idle'); clearTimeout(idle); idle = window.setTimeout(() => restore.classList.add('idle'), 2500); }
+restore.hidden = true; document.body.append(restore);
+for (const n of ['pointerdown', 'pointermove', 'focusin']) addEventListener(n, wake, true);
 /** Every panel out of the way, then back as they were. */
 let before: { main: boolean } | null = null;
 function retract(away: boolean): void {
-  if (away) { before ??= { main: cabin.busy }; cabin.cancel(); for (const id of ['main', 'deck'] as const) cabin.set(id, false); } else {
+  if (away) { before ??= { main: cabin.is('main') }; for (const id of ['main', 'deck'] as const) cabin.set(id, false); } else {
     cabin.set('deck', true);
     if (before) cabin.set('main', before.main);
     before = null;
@@ -493,9 +468,9 @@ function retract(away: boolean): void {
 let hidden = false;
 function picture(on: boolean): void {
   if (on === hidden || photo.active) return;
-  hidden = on; retract(on);
+  hidden = on; retract(on); restore.hidden = !on || saving; wake();
   if (!on && saving) { saving = false; document.body.classList.remove('saver'); if (document.fullscreenElement) void document.exitFullscreen(); if (playing !== wasPlaying) togglePlay(); draw(); }
-  if (on) { viewport.focus({ preventScroll: true }); toast('Press P or Escape, or click, to bring the panels back'); } else $('toast').hidden = true;
+  if (on) { viewport.focus({ preventScroll: true }); if (matchMedia('(pointer: fine)').matches) toast('Press P or Escape to bring the panels back'); } else $('toast').hidden = true;
 }
 /** Picture mode in full screen, playing, with a camera that always moves. */
 let wasPlaying = false;
@@ -508,11 +483,11 @@ function saver(): void {
   if (!playing) togglePlay();
 }
 // Keys that scroll sideways take their glow along
-$('deck').addEventListener('scroll', () => glow($('deck')), { capture: true, passive: true });
+$('deck').addEventListener('scroll', () => { glow($('deck')); cabin.start(); }, { capture: true, passive: true });
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && saving) picture(false); });
 function camera(on: boolean): void {
   if (on === photo.active) return;
-  if (hidden) { hidden = false; }
+  if (hidden) { hidden = false; restore.hidden = true; }
   if (on) { photo.open(); fitRows($('photo')); $('frame').focus({ preventScroll: true }); } else { photo.close(); viewport.focus({ preventScroll: true }); }
   retract(on); cabin.set('photo', on);
   draw();
@@ -565,7 +540,7 @@ async function run(kind: Job): Promise<void> {
 }
 
 // ----------------------------------------------------------- mouse and keys
-viewport.addEventListener('pointerdown', (e) => { if (hidden && e.button === 0) { e.stopImmediatePropagation(); picture(false); } }, true);
+viewport.addEventListener('pointerdown', (e) => { if (saving && e.button === 0) { e.stopImmediatePropagation(); picture(false); } }, true);
 attachControls(viewport, {
   recipe: () => state.recipe, set, commit, selected: () => selected, select,
   view: () => uvOnScreen(view),
@@ -586,7 +561,7 @@ attachControls(viewport, {
       commit();
     } else if (!photo.active) { // these need the panels
       picture(false);
-      if (name === 'panel') toggle(panel.shown);
+      if (name === 'panel') { if (cabin.is('main')) shut(); else settings(); }
       else if (name === 'math') { open('maths', 'maths'); setTimeout(() => $('main').querySelector('textarea')?.focus({ preventScroll: true }), still.matches ? 0 : 450); }
       else if (name === 'help') toggle('help');
     }

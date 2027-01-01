@@ -102,7 +102,8 @@ export function withSize(c: Canvas, pixel: number, width: number, height: number
   return { canvas: { ...c, width: w, height: h }, pixel: pixel === 1 ? 1 : clamp(Math.round(pixel * k), 2, 32) };
 }
 
-export const ASPECTS: [string, number][] = [['1:1', 1], ['4:5', 4 / 5], ['9:16', 9 / 16], ['5:4', 5 / 4], ['4:3', 4 / 3], ['3:2', 3 / 2], ['16:9', 16 / 9], ['2:1', 2], ['21:9', 21 / 9]];
+/** Lying down. Photo mode turns them upright. */
+export const ASPECTS: [string, number][] = [['1:1', 1], ['5:4', 5 / 4], ['4:3', 4 / 3], ['3:2', 3 / 2], ['16:9', 16 / 9], ['2:1', 2], ['21:9', 21 / 9]];
 export const SIZES: [string, number, number][] = [
   ['Profile picture', 1024, 1024], ['Full HD', 1920, 1080], ['QHD', 2560, 1440], ['4K', 3840, 2160], ['Ultrawide', 3440, 1440],
   ['Phone wallpaper', 1080, 2400], ['Post, portrait', 1080, 1350], ['Story', 1080, 1920], ['Banner', 1500, 500], ['Link preview', 1200, 630], ['A4 print', 2480, 3508],

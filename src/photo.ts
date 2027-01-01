@@ -30,6 +30,8 @@ export class Photo {
   private frame = document.getElementById('frame')!;
   private host: PhotoHost;
   private ratio: number | null = 1;
+  /** Whether the ratios on the keys stand upright. */
+  private tall = false;
   private fixed: { w: number; h: number; half: number } | null = null;
   private drags: 'frame' | 'scene' = 'frame';
   private aspect!: ReturnType<typeof choice<string>>;
@@ -66,7 +68,7 @@ export class Photo {
       if (side === 'w') this.output(n, this.ratio ? n / this.ratio : c.height); else this.output(this.ratio ? n * this.ratio : c.width, n);
     } }), 'screen');
     this.w = num('Width in pixels', 'w'); this.h = num('Height in pixels', 'h');
-    this.aspect = choice('Aspect ratio', [['free', 'Free', 'Drag any shape'], ...ASPECTS.map(([n]) => [n, n, `Lock the frame to ${n}`] as const)], (v) => this.setRatio(v === 'free' ? null : ASPECTS.find((a) => a[0] === v)![1]));
+    this.aspect = choice('Aspect ratio', [['free', 'Free', 'Drag any shape'], ...ASPECTS.map(([n]) => [n, n, `Lock the frame to ${n}`] as const)], (v) => { const a = ASPECTS.find((q) => q[0] === v)?.[1]; this.setRatio(a ? (this.tall ? 1 / a : a) : null); });
     this.custom = skin(h('input', { type: 'text', class: 'num', placeholder: '7:5', 'aria-label': 'Custom aspect ratio', 'data-tip': 'Your own ratio, such as 7:5 or 1.85', change: () => {
       const v = parseRatio(this.custom.value);
       if (v) this.setRatio(v); else this.refresh();
@@ -78,7 +80,7 @@ export class Photo {
     const guides = choice<Guide>('Guides', [['off', 'None'], ['thirds', 'Thirds'], ['cross', 'Centre'], ['grid', 'Grid']], (v) => { this.frame.dataset.guide = v; guides.show(v); });
     const drags = choice<'frame' | 'scene'>('Dragging moves', [['frame', 'Frame', 'Dragging moves the frame. Wheel resizes it'], ['scene', 'Scene', 'Dragging turns the scene. Wheel zooms']], (v) => { this.drags = v; this.frame.dataset.drags = v; drags.show(v); });
     guides.show('thirds'); drags.show('frame'); this.frame.dataset.guide = 'thirds'; this.frame.dataset.drags = 'frame';
-    this.roll = knob(this.host, 'camera', 'roll', true);
+    this.roll = knob(this.host, 'camera', 'roll');
     this.info = h('p', { id: 'photo-info' });
     this.formats = choice<Format>('Save as', FORMATS, (v) => this.choose(v)); this.formats.el.id = 'photo-formats';
     this.button = key('Save PNG', () => this.host.save(this.format), { skin: 'main', icon: 'save', id: 'photo-save', job: 'png', tip: 'Save what is in the frame' });
@@ -88,7 +90,7 @@ export class Photo {
     this.sprites = h('div', { class: 'group', 'data-metal': 'plate', hidden: true }, h('span', { class: 'label' }, 'Frames'), frames.el, h('span', { class: 'label' }, 'Background'), back.el);
     root.append(
       h('div', { class: 'bar' },
-        h('div', { class: 'group', 'data-metal': 'plate' }, this.aspect.el, this.custom, key('', () => this.flip(), { icon: 'flip', id: 'photo-flip', tip: 'Turn the frame on its side' })),
+        h('div', { class: 'group', 'data-metal': 'plate' }, this.aspect.el, this.custom, key('', () => this.flip(), { icon: 'flip', id: 'photo-flip', tip: 'Turn the frame: landscape or portrait' })),
         h('div', { class: 'group', 'data-metal': 'plate' }, this.size, h('span', { class: 'by' }, this.w, '×', this.h), key('', () => this.center(), { icon: 'center', id: 'photo-center', tip: 'Centre the frame and reset the crop' })),
         this.framing, this.sprites),
       h('div', { class: 'bar end', 'data-metal': 'plate' }, skin(this.info, 'screen'),
@@ -184,6 +186,7 @@ export class Photo {
   }
   private flip(): void {
     const c = this.canvas();
+    this.tall = c.width === c.height ? !this.tall : c.width > c.height;
     if (this.ratio) this.ratio = 1 / this.ratio;
     if (this.fixed) this.fixed = { ...this.fixed, w: this.fixed.h, h: this.fixed.w };
     this.host.setCanvas({ ...c, width: c.height, height: c.width }); this.host.commit(); this.host.settle();
@@ -201,10 +204,19 @@ export class Photo {
     const c = this.canvas(), r = c.width / c.height;
     this.active = true; this.frame.hidden = false;
     if (!this.ratio || Math.abs(this.ratio / r - 1) > 0.01) this.ratio = this.known(r);
+    this.tall = Math.abs(r - 1) < 0.01 ? innerHeight > innerWidth : r < 1; // a square frame says nothing, so the window decides
     this.refresh();
   }
   close(): void { this.active = false; this.held = null; this.frame.hidden = true; }
   private known(r: number): number | null { for (const [, a] of ASPECTS) for (const v of [a, 1 / a]) if (Math.abs(v / r - 1) < 0.01) return v; return null; }
+
+  /** Names the ratio keys the way the frame lies: 16:9, or 9:16 when it stands. */
+  private upright(): void {
+    [...this.aspect.el.children].slice(1).forEach((b, i) => {
+      const n = ASPECTS[i]![0], text = this.tall ? n.split(':').reverse().join(':') : n, t = b.querySelector('span')!;
+      if (t.textContent !== text) { t.textContent = text; (b as HTMLElement).dataset.tip = `Lock the frame to ${text}`; }
+    });
+  }
 
   /** Puts the frame where the view draws it. */
   place(v: View): void {
@@ -230,6 +242,8 @@ export class Photo {
     }
     const is = (v: number): string | undefined => ASPECTS.find(([, a]) => Math.abs(a / v - 1) < 0.001)?.[0], name = this.ratio ? is(this.ratio) ?? is(1 / this.ratio) : 'free';
     this.aspect.show(name ?? null);
+    if (this.ratio && Math.abs(this.ratio - 1) > 0.01) this.tall = this.ratio < 1;
+    this.upright();
     if (document.activeElement !== this.custom) this.custom.value = name === undefined ? String(Number(this.ratio!.toFixed(3))) : '';
     const preset = this.fixed ? this.sizes.findIndex(([, w, hh]) => w === this.fixed!.w && hh === this.fixed!.h) : -1;
     this.size.value = this.fixed ? (preset < 0 ? 'own' : String(preset)) : '';

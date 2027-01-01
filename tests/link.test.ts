@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { cardFile, pages } from '../scripts/pages.ts';
 import { bases, fingerprint, kept } from '../scripts/links.ts';
 import { TABLE } from '../src/link-table.ts';
 import { encodeLink, linkName, readImport, readLink, readYAML, stamp } from '../src/link.ts';
@@ -44,8 +45,16 @@ test('damaged links and other versions say so', async () => {
   assert.equal(await readLink('', all), null); assert.equal(await readLink('about', all), null); assert.equal(await readLink('42', all), null);
 });
 test('import reads new links and strings', async () => {
-  for (const s of ['https://x.example/#2-quasar', '2-quasar', '#2-quasar', ' 2-quasar\n']) assert.equal(await readImport(s, all), quasar, s);
+  for (const s of ['https://x.example/#2-quasar', '2-quasar', '#2-quasar', ' 2-quasar\n', 'https://x.example/2-quasar/', 'https://x.example/a/2-quasar']) assert.equal(await readImport(s, all), quasar, s);
   await assert.rejects(readImport('https://x.example/#5=abc', all), /newer version/); await assert.rejects(readImport('https://x.example/', all), /does not hold/);
+});
+test('every preset has a page with its ID card, and the page leads to it', async () => {
+  const made = new Map(pages());
+  for (const b of all) {
+    assert.ok(existsSync(`public/${cardFile(b)}`), `run "npm run cards -- ${linkName(b.id)}"`);
+    const l = await encodeLink(b.text, all), html = made.get(l); assert.ok(html, l);
+    assert.ok(html.includes(`/${cardFile(b)}"`)); assert.equal(await readLink(/replace\('\.\.\/#(.*?)'/.exec(html)![1]!, all), b.text);
+  }
 });
 test('version 1 links keep the defaults they were made with', async () => {
   assert.equal(parseRecipe((await readLink(`r=${await encodeShare('seed: 4\n')}`, all))!).recipe.values.style!.pixel, 6);
