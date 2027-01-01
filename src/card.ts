@@ -3,10 +3,28 @@ import { SITE } from './link.ts';
 import type { Recipe } from './schema.ts';
 import type { Renderer } from './renderer.ts';
 import { facts } from './facts.ts';
-import { LIT, cardMetal, paintTo } from './metal.ts';
-import { RAMP, within } from './solid.ts';
+import { ORANGE, RAMP, block, buffer, fill, lamp, recess, within, type Buf } from './solid.ts';
 import { withSize, type Canvas } from './view.ts';
 import { seeded } from './daily.ts';
+
+const LIT = '#ff8a2e';
+/** How far the front of the frame reaches below its top, in dots. */
+const DEEP = 9;
+type Rect = readonly [x: number, y: number, w: number, h: number];
+function paintTo(c: HTMLCanvasElement, b: Buf): void {
+  if (c.width !== b.w || c.height !== b.h) { c.width = b.w; c.height = b.h; }
+  c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(b.d.buffer), b.w, b.h), 0, 0);
+}
+/** The face of an ID card: a thick metal frame, with a window for the picture, a strip under it, and a screen for the text. */
+function cardMetal(w: number, h: number, pic: Rect, strip: Rect, text: Rect): Buf {
+  const b = buffer(w, h), x = pic[0] + pic[2] + 1;
+  // Around the frame the picture is see-through
+  block(b, 0, 0, w, h - 1, 7, { front: DEEP, frame: true, wear: [77, 9] });
+  for (const [r, round] of [[pic, 6], [strip, 6], [text, 6]] as const) recess(b, r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2, round, { floor: 0, wall: 0.6, lip: 7.6, glass: r !== pic });
+  // The bridge between the two halves carries the fittings
+  lamp(b, x, strip[1] - 1, ORANGE); lamp(b, x, strip[1] + 5, null); for (let i = 0; i < 9; i++) { fill(b, x, pic[1] + 34 + i * 4, 6, 1, 1); fill(b, x + 1, pic[1] + 35 + i * 4, 6, 1, 7); }
+  return b;
+}
 
 // The card has its own art pixel. At 4, the moving version can be half the size and still be sharp
 const W = 1200, H = 630, DOT = 4, PIC = [9, 9, 108, 108] as const, STRIP = [9, 122, 108, 19] as const, TEXT = [126, 9, 165, 132] as const;

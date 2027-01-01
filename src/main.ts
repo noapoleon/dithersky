@@ -9,22 +9,20 @@ import { BASES, PRESETS } from './presets.ts';
 import { heldView, screenView, uvOnScreen, type View } from './view.ts';
 import { Cabin, fitRows } from './cabin.ts';
 import { facts } from './facts.ts';
-import { glow } from './glow.ts';
 import { attachFlicker } from './flicker.ts';
 import { attachSounds, soundOn } from './sound.ts';
 import { Photo } from './photo.ts';
 import { thingsFor } from './layout.ts';
-import { group, h, key } from './dom.ts';
-import { ART, CELL, CELL0, cells, dots, icon, installSprites, skin, snugTimeline } from './metal.ts';
+import { h, key } from './dom.ts';
+import { ART, CELL, CELL0, cells, dots, icon } from './icons.ts';
 import { newSeed, randomRecipe, randomize, randomizeSections } from './random.ts';
 import { applyColors } from './colors.ts';
-import { Sign, rods } from './sign.ts';
+import { Sign } from './sign.ts';
 import { tune } from './music.ts';
 import { cardFrame, drawCard, movePicture } from './card.ts';
 import { daily, dayOf, isDay, longDay } from './daily.ts';
 import { encodeVideo } from './video.ts';
 import { drawSheet } from './sheet.ts';
-import { LIGHT } from './mode.ts';
 import { Light } from './light.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -112,7 +110,7 @@ function frame(now: number): void {
 // ------------------------------------------------------------ what is on screen
 let view!: View;
 let drawnView = '', glide = { x: 0, y: 0 };
-/** Fits the picture above the console. In photo mode the whole frame has to be visible. */
+/** Fits the picture above the keys. In photo mode the whole frame has to be visible. */
 function layoutView(): View {
   const W = innerWidth, H = innerHeight, screen = { w: W, h: H, dpr: devicePixelRatio || 1 };
   if (photo.held) return heldView(state.recipe, photo.held);
@@ -121,14 +119,12 @@ function layoutView(): View {
     return screenView(state.recipe, screen, area, { x: W / 2 + glide.x, y: area.y + area.h / 2 + glide.y });
   }
   const open = cabin.aside(), deck = standing() * cabin.out('deck');
-  let x = W / 2, y = (H - deck) / 2;
-  // Step aside for the settings, so the subject stays in sight. Every panel counts as the same size,
+  let y = (H - deck) / 2;
+  // Move up for the settings, so the subject stays in sight. Every page counts as the same size,
   // so going from one to the next leaves the view where it is.
   const m = $('main');
-  if (LIGHT) y += ((m.offsetTop + (narrow.matches ? 0 : 96)) / 2 - y) * open; // above the pane
-  else if (narrow.matches) y += (m.offsetTop / 2 - y) * open;
-  else { const from = m.offsetLeft + m.offsetWidth; x += (Math.min((from + W) / 2, Math.max(from + 190, (from + W - 305) / 2)) - x) * open; } // between the tablet and the signs
-  return screenView(state.recipe, screen, { x: 0, y: 0, w: W, h: H }, { x: x + glide.x, y: Math.max(y, 72) + glide.y });
+  y += ((m.offsetTop + (narrow.matches ? 0 : 96)) / 2 - y) * open;
+  return screenView(state.recipe, screen, { x: 0, y: 0, w: W, h: H }, { x: W / 2 + glide.x, y: Math.max(y, 72) + glide.y });
 }
 function follow(): void {
   view = layoutView();
@@ -156,7 +152,6 @@ let saveTimer = 0;
 function changed(rebuild = false): void {
   if (rebuild) { chrome(); panel.build(); } else panel.refresh();
   photo.refresh();
-  glow($('deck'), $('photo'));
   draw();
 }
 function set(path: string[], value: Value): void {
@@ -248,7 +243,6 @@ async function importText(input: string): Promise<string | null> {
 }
 
 // ------------------------------------------------------------------- panels
-installSprites();
 let ready = false; // set once there is a view to follow
 const host = { recipe: () => state.recipe, set, commit };
 const panel = new Panel($('main'), {
@@ -292,23 +286,22 @@ const photo = new Photo($('photo'), {
 
 const LABELS = Object.fromEntries(DIAL.map((d) => [d.scale, d.label])) as Record<Scale, string>;
 const setScale = (s: Scale): void => edit(() => setInDoc(state.doc, ['scale'], s));
-const dialKeys = DIAL.map(({ scale, label }, i) => h('button', { type: 'button', class: i % 2 ? 't low' : 't', 'data-scale': scale, 'data-tip': `${label} scale`, 'aria-pressed': 'false', click: () => setScale(scale) }, label));
+const dialKeys = DIAL.map(({ scale, label }) => h('button', { type: 'button', class: 'type', 'data-scale': scale, 'data-tip': label, 'aria-pressed': 'false', click: () => setScale(scale) }, label));
 const dialRange = h('input', { type: 'range', class: 'dial-range', min: 0, max: DIAL.length - 1, step: 1, 'aria-label': 'Scale', 'data-tip': 'From the ground up to black holes', change: () => commit(), // one drag is one step to undo
   input: () => { setInDoc(state.doc, ['scale'], DIAL[dialRange.valueAsNumber]!.scale); setText(docText(state.doc), true); } });
-const scaleMenu = skin(h('select', { id: 'scale-menu', 'aria-label': 'Scale', change: () => setScale(scaleMenu.value as Scale) }, ...DIAL.map((d) => h('option', { value: d.scale }, d.label))), 'drop');
-const dial = h('nav', { id: 'dial', 'data-metal': 'dial', 'aria-label': 'Scale' }, h('div', { id: 'scales', role: 'group', 'aria-label': 'Scale' }, ...dialKeys), h('i', { class: 'dial-mark' }), dialRange);
+const scaleMenu = h('select', { id: 'scale-menu', 'aria-label': 'Scale', change: () => setScale(scaleMenu.value as Scale) }, ...DIAL.map((d) => h('option', { value: d.scale }, d.label)));
 
 /** A large key with an icon and a name. */
 function pad(label: string, ic: string, tip: string, click: () => void, short = label): HTMLButtonElement {
-  return skin(h('button', { type: 'button', class: 'k padkey', 'data-tip': tip, 'aria-label': label, 'aria-pressed': 'false', click }, icon(ic, true), h('span', {}, short)), 'pad');
+  return h('button', { type: 'button', class: 'k padkey', 'data-tip': tip, 'aria-label': label, 'aria-pressed': 'false', click }, icon(ic, true), h('span', {}, short));
 }
-/** The scale. */
+/** The type of place, and the page that goes with it. */
 function chrome(): void {
   const scale = state.recipe.scale, targets = targetsFor(scale);
   if (!(selected in targets)) selected = Object.keys(targets)[0]!;
   if (!panel.exists(panel.shown)) panel.show('home');
-  dialKeys.forEach((b, i) => { const on = DIAL[i]!.scale === scale; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('amber', on); });
-  const stop = DIAL.findIndex((d) => d.scale === scale); dial.classList.toggle('odd', stop % 2 === 1); dialRange.value = String(stop); dialRange.setAttribute('aria-valuetext', LABELS[scale]); dial.style.setProperty('--n', dialRange.value); scaleMenu.value = scale;
+  dialKeys.forEach((b, i) => { const on = DIAL[i]!.scale === scale; b.setAttribute('aria-pressed', String(on)); });
+  const stop = DIAL.findIndex((d) => d.scale === scale); dialRange.value = String(stop); dialRange.setAttribute('aria-valuetext', LABELS[scale]); scaleMenu.value = scale;
   marks();
 }
 /** Which key is lit: the one that brought the page. */
@@ -326,10 +319,10 @@ function select(id: string): void {
   }
   marks();
 }
-/** The page of settings that was last open. Settings brings it back, whatever else was on the tablet since. */
+/** The page of settings that was last open. Settings brings it back, whatever else was open since. */
 let last: [id: string, page?: string] = ['home'];
 const note = (): void => { if (settingsPage(panel.shown)) last = [panel.shown, panel.current || undefined]; };
-/** Shows a page on the tablet. */
+/** Shows a page on the pane. */
 function open(id: string, page?: string): void { panel.show(id, page); note(); selected = panel.target ?? selected; cabin.set('main', true); place(); marks(); }
 function shut(): void {
   const had = $('main').contains(document.activeElement), id = settingsPage(panel.shown) ? 'home' : panel.shown;
@@ -339,106 +332,54 @@ function shut(): void {
 }
 const settings = (): void => { if (cabin.is('main') && settingsPage(panel.shown)) shut(); else { const [id, page] = panel.exists(last[0]) ? last : ['home']; open(id, page); }; };
 const toggle = (id: string): void => { if (cabin.is('main') && panel.shown === id) shut(); else open(id); };
-const phone = (): boolean => narrow.matches && (innerWidth < 640 || innerHeight < 560);
-/** In a small window the two parts share one frame, and only the keys stay while the tablet is out. */
-const folded = (): boolean => narrow.matches && cabin.is('main');
-/** Puts each name under its mark on the scale, and moves neighbours apart where they would touch. */
-function names(): void {
-  const D = dial.clientWidth - (dial.clientWidth % 2), gap = 6;
-  for (const row of [0, 1]) {
-    const seen = dialKeys.map((b, i) => ({ b, i, w: b.offsetWidth })).filter((q) => q.w && q.i % 2 === row);
-    if (!seen.length) continue;
-    const at = seen.map((q) => 37 + ((D - 93) * q.i) / (DIAL.length - 1) - q.w / 2);
-    for (let i = at.length - 1; i >= 0; i--) at[i] = Math.min(at[i]!, i === at.length - 1 ? D - 12 - seen[i]!.w : at[i + 1]! - gap - seen[i]!.w);
-    for (let i = 0; i < at.length; i++) at[i] = Math.max(at[i]!, i ? at[i - 1]! + seen[i - 1]!.w + gap : 12);
-    // Where there is little room, the same gap everywhere looks better than names at different distances
-    const even = (D - 24 - seen.reduce((n, q) => n + q.w, 0)) / (seen.length - 1);
-    if (seen.length > 1 && even < 16) { let x = 12; seen.forEach((q, i) => { at[i] = x; x += q.w + even; }); }
-    seen.forEach((q, i) => { q.b.style.left = `${Math.round(at[i]! / 2) * 2}px`; });
-  }
-}
-/** How much of the window the console takes, from the bottom. */
-const standing = (): number => (LIGHT ? (narrow.matches ? 90 : 0) : $('deck').offsetHeight);
-/** Lays out the console for this window, and stands the tablet on its left part. */
+/** How much of the window the keys take from the picture, from the bottom. */
+const standing = (): number => (narrow.matches ? 90 : 0);
+/** Lays out everything for this window. */
 function place(): void {
-  if (LIGHT) { light?.place(); fitRows($('photo')); signs(hidden || photo.active); cabin.start(); return; }
-  const W = innerWidth, H = innerHeight, deck = $('deck'), main = $('main'), small = narrow.matches, low = small && H < 560, folds = folded(), six = (n: number): number => Math.floor(n / 6) * 6;
-  deck.dataset.mode = small && !low ? 'stack' : 'wide';
-  for (const [c, on] of Object.entries({ stack: small && !low, low, fold: folds, one: folds, tiny: phone() })) deck.classList.toggle(c, on);
-  photoKey.querySelector('span')!.textContent = small ? 'Photo' : 'Photo mode';
-  if ((photoKey.parentElement === keypad) !== small) (small ? keypad : beside).append(photoKey);
-  const w = !small ? six(Math.min(1440, W)) : six(Math.min(folds ? 540 : low ? 846 : 618, W - 6)), x = Math.floor((W - w) / 6) * 3;
-  deck.style.width = `${w}px`; deck.style.left = `${x}px`;
-  // Whole cells fill the timeline, and the play key takes what is left of the row
-  const line = timeline.parentElement!, room = Math.floor(line.clientWidth / ART) * ART - 9;
-  if (line.clientWidth) { const long = snugTimeline(room - 54); play.style.width = `${room - long}px`; timeline.style.width = `${long}px`; }
-  for (const q of [deck, $('photo')]) fitRows(q);
-  names();
-  // One size for every page, and the same width as what it stands on. The lift holds it up, where the window is high enough
-  const lift = H < 700 ? 0 : 51, free = cabin.shoulder() - 9 - lift, tall = Math.floor(Math.max(180, Math.min(540, free, low || !small ? free : H * 0.56)) / ART) * ART, mw = small ? six(Math.min(540, W - 6)) : $('info').offsetWidth;
-  main.style.width = `${mw}px`; main.style.height = `${tall}px`;
-  main.style.left = `${small ? Math.floor((W - mw) / 6) * 3 : x + 9}px`; main.style.top = `${Math.ceil((cabin.shoulder() - lift - tall) / ART) * ART}px`;
-  signs(folds || hidden || photo.active);
-  cabin.start();
+  light.place(); fitRows($('photo')); signs(hidden || photo.active); cabin.start();
 }
-/** Pulls the signs up. An open panel that reaches one sends it away too, so neither hides the other. */
+/** Takes the signs away with everything else. The music player also goes where the pane would cover it. */
 function signs(away: boolean): void {
-  if (LIGHT) { const m = $('main'), s = $('sign'); document.body.classList.remove('tight'); document.body.classList.toggle('tight', cabin.is('main') && m.offsetTop < s.offsetTop + s.offsetHeight + 6 && m.offsetLeft + m.offsetWidth > s.offsetLeft - 6); sign.away(away); return; }
-  const m = $('main'), hit = (q: HTMLElement): boolean => cabin.is('main') && m.offsetTop < q.offsetHeight + 6 && m.offsetLeft < q.offsetLeft + q.offsetWidth + 6 && m.offsetLeft + m.offsetWidth > q.offsetLeft - 6;
-  sign.away(away || hit($('sign'))); const up = away || hit(plate) || folded(); plate.classList.toggle('away', up);
+  const m = $('main'), s = $('sign'); document.body.classList.remove('tight'); document.body.classList.toggle('tight', cabin.is('main') && m.offsetTop < s.offsetTop + s.offsetHeight + 6 && m.offsetLeft + m.offsetWidth > s.offsetLeft - 6); sign.away(away);
 }
-cabin.shoulder = () => innerHeight - $('deck').offsetHeight + $('info').offsetTop;
 
 // --------------------------------------------------------------------- deck
-let light: Light | undefined;
 const sign = new Sign($('sign'), { picture: () => picture(true) });
-const kindEl = h('p', { id: 'kind' }), title = h('p', { id: 'name' }), plate = h('section', { id: 'plate', class: 'sign', 'aria-hidden': 'true' }), plateName = h('b', { class: 'amber' }), plateKind = h('span', {}), statusEl = h('p', { id: 'status' }), glyph = h('span', { id: 'glyph' });
+const kindEl = h('p', { id: 'kind' }), title = h('p', { id: 'name' }), statusEl = h('p', { id: 'status' });
 /** The sign for each kind of place. */
 const GLYPHS: Record<Scale, string> = { ground: 'ground', ringworld: 'ringworld', orbit: 'planet', comet: 'comet', system: 'system', nebula: 'nebula', remnant: 'remnant', galaxy: 'galaxy', merger: 'merger', cluster: 'cluster', blackhole: 'hole', pulsar: 'pulsar', wormhole: 'wormhole' };
 let tip = '', busyWith: string | null = null; // a move in progress, from the controls
 function display(): void {
   const name = busyWith ? 'Enter keeps, Esc cancels' : state.recipe.name;
   title.replaceChildren(h('b', { class: `t amber${name.length < 11 && !busyWith ? ' display' : ''}` }, name));
-  title.classList.toggle('long', name.length >= 11 || !!busyWith); plateName.textContent = name;
+  title.classList.toggle('long', name.length >= 11 || !!busyWith);
   tune(state.recipe.seed); sign.refresh();
-  const sc = state.recipe.scale; if (glyph.dataset.scale !== sc) { glyph.dataset.scale = sc; glyph.replaceChildren(icon(GLYPHS[sc], true)); }
   const say = busyWith ?? tip, f = facts(state.recipe);
-  kindEl.textContent = f.kind; plateKind.textContent = f.kind;
+  kindEl.textContent = f.kind;
   statusEl.textContent = say; statusEl.hidden = !say; kindEl.hidden = seedLine.hidden = !!say;
   const seed = $<HTMLInputElement>('seed');
   if (seed && document.activeElement !== seed) seed.value = String(state.recipe.seed);
-  light?.refresh(f);
-  glow($('deck'));
+  light.refresh(f);
 }
-/** The keys that bring up the tablet. Nothing on the tablet leads to another one of these, so there is one way to everything. */
-const keypad = group('well', ...(['home', 'presets', 'random', 'card', 'share', 'help'] as const).map((id) => {
+/** The keys that open the pane. Nothing on it leads to another one of these, so there is one way to everything. */
+const pads = Object.fromEntries((['home', 'presets', 'random', 'card', 'share', 'help'] as const).map((id) => {
   const t = id === 'home' ? { label: 'Settings', icon: 'tune', tip: 'Everything you can change in this place' } : TOOLS[id]!, b = pad(t.label, t.icon, t.tip, () => (id === 'home' ? settings() : toggle(id)));
-  b.id = `open-${id}`; b.dataset.tool = id; return b;
-}));
-keypad.id = 'keypad'; keypad.dataset.metal = 'well';
-/** It has a place of its own in a wide window, and joins the other keys in a small one. */
-const photoKey = skin(h('button', { type: 'button', class: 'k padkey', id: 'open-photo', 'aria-label': 'Photo mode', 'data-tip': 'Frame the picture, then save it as a PNG, GIF, video or sprites', click: () => camera(true) }, icon('camera', true), h('span', {}, 'Photo mode')), 'main');
-const beside = group('spot', photoKey); beside.dataset.metal = 'tray';
-const play = key('', () => togglePlay(), { skin: 'flat', icon: 'play', id: 'play', tip: 'Play or pause' });
+  b.id = `open-${id}`; b.dataset.tool = id; return [id, b];
+})) as Record<'home' | 'presets' | 'random' | 'card' | 'share' | 'help', HTMLButtonElement>;
+const photoKey = h('button', { type: 'button', class: 'k padkey', id: 'open-photo', 'aria-label': 'Photo mode', 'data-tip': 'Frame the picture, then save it as a PNG, GIF, video or sprites', click: () => camera(true) }, icon('camera', true), h('span', {}, 'Photo'));
+const play = key('', () => togglePlay(), { icon: 'play', id: 'play', tip: 'Play or pause' });
 const slider = h('input', { id: 'time', type: 'range', min: 0, max: 1, step: 0.001, value: 0, 'aria-label': 'Time in the loop', 'data-tip': 'Time in the loop', input: () => {
   time = Math.floor(time) + Math.min(slider.valueAsNumber, 0.999); fillTime(); if (playing) togglePlay(); draw();
 } });
-const lit = skin(h('div', { class: 'lit' }), 'segments'), timeline = skin(h('div', { id: 'timeline' }, lit, slider), 'segments');
-const seedInput = skin(h('input', { id: 'seed', class: 'num', type: 'number', min: 0, max: 999999, step: 1, 'aria-label': 'Seed', 'data-tip': 'The seed. The same number always gives the same place', change: () => {
+const lit = h('div', { class: 'lit' }), timeline = h('div', { id: 'timeline' }, lit, slider);
+const seedInput = h('input', { id: 'seed', class: 'num', type: 'number', min: 0, max: 999999, step: 1, 'aria-label': 'Seed', 'data-tip': 'The seed. The same number always gives the same place', change: () => {
   if (Number.isFinite(seedInput.valueAsNumber)) { set(['seed'], Math.min(999_999, Math.max(0, Math.round(seedInput.valueAsNumber)))); commit(); }
   seedInput.value = String(state.recipe.seed);
-} }), 'screen');
+} });
 function mute(): void { sign.mute(soundOn()); toast(soundOn() ? 'Sound on' : 'Sound off'); }
-const seedLine = h('div', { class: 'seedline' }, h('label', { for: 'seed', class: 't' }, 'Seed'), seedInput, glyph);
-$('deck').append(
-  h('div', { id: 'controls', 'data-metal': 'controls' }, dial,
-    h('div', { class: 'line' }, h('div', { class: 'run', 'data-metal': 'tray' }, play, timeline), scaleMenu,
-      h('div', { class: 'steps', 'data-metal': 'tray', 'data-grid': '' }, key('', () => step(history, future), { icon: 'undo', id: 'undo', tip: 'Undo' }), key('', () => step(future, history), { icon: 'redo', id: 'redo', tip: 'Redo' })), beside)),
-  h('div', { id: 'info', 'data-metal': 'info' },
-    h('div', { class: 'about' }, skin(h('div', { id: 'readout' }, title, kindEl, seedLine, statusEl), 'screen')),
-    keypad));
-plate.append(rods(), skin(h('div', { class: 'plate' }, skin(h('div', { class: 'nameplate' }, plateName, plateKind), 'screen')), 'sign')); $('sign').after(plate);
-if (LIGHT) light = new Light({ deck: $('deck'), main: $('main'), host, narrow, open: () => cabin.is('main'), dialKeys, dialRange, scaleMenu, glyphs: GLYPHS, readout: $('readout'), play, timeline, photoKey });
+const seedLine = h('div', { class: 'seedline' }, h('label', { for: 'seed', class: 't' }, 'Seed'), seedInput);
+const undo = key('', () => step(history, future), { icon: 'undo', id: 'undo', tip: 'Undo' }), redo = key('', () => step(future, history), { icon: 'redo', id: 'redo', tip: 'Redo' });
+const light = new Light({ deck: $('deck'), main: $('main'), host, narrow, open: () => cabin.is('main'), dialKeys, dialRange, scaleMenu, glyphs: GLYPHS, readout: h('div', { id: 'readout' }, title, kindEl, seedLine, statusEl), play, timeline, undo, redo, keys: { ...pads, photo: photoKey } });
 for (const n of ['pointerover', 'focusin']) document.addEventListener(n, (e) => {
   if (n === 'focusin' && !(e.target as Element).matches(':focus-visible')) return;
   const next = (e.target as Element).closest?.<HTMLElement>('[data-tip]')?.dataset.tip ?? '';
@@ -450,7 +391,7 @@ function fillTime(): void {
   const n = cells(dots(timeline.offsetWidth)), on = Math.min(n, Math.floor((time % 1) * n + 1e-6) + 1);
   lit.style.clipPath = `inset(0 calc(100% - ${(CELL0 + on * CELL) * ART}px) 0 0)`;
   timeline.style.setProperty('--at', `${on * CELL * ART}px`);
-  if (lit.dataset.on !== String(on)) { lit.dataset.on = String(on); glow($('deck')); }
+  if (lit.dataset.on !== String(on)) { lit.dataset.on = String(on); }
 }
 function togglePlay(): void {
   playing = !playing; lastFrame = performance.now();
@@ -459,7 +400,7 @@ function togglePlay(): void {
 }
 
 /** The way back from the bare picture. It fades while nothing happens, and comes back with any touch or movement. */
-const restore = key('', () => picture(false), { skin: 'flat', icon: 'restore', id: 'restore', tip: 'Bring the panels back' });
+const restore = key('', () => picture(false), { icon: 'restore', id: 'restore', tip: 'Bring the panels back' });
 let idle = 0;
 function wake(): void { if (!hidden || saving) return; restore.classList.remove('idle'); clearTimeout(idle); idle = window.setTimeout(() => restore.classList.add('idle'), 2500); }
 restore.hidden = true; document.body.append(restore);
@@ -473,7 +414,7 @@ function retract(away: boolean): void {
     before = null;
   }
   marks();
-  signs(away || folded());
+  signs(away);
 }
 let hidden = false;
 function picture(on: boolean): void {
@@ -492,8 +433,6 @@ function saver(): void {
   document.documentElement.requestFullscreen?.().catch(() => {}); // not on iPhones: it still fills the window
   if (!playing) togglePlay();
 }
-// Keys that scroll sideways take their glow along
-$('deck').addEventListener('scroll', () => { glow($('deck')); cabin.start(); }, { capture: true, passive: true });
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && saving) picture(false); });
 function camera(on: boolean): void {
   if (on === photo.active) return;
@@ -600,8 +539,8 @@ addEventListener('hashchange', async () => { const s = await fromHash(); if (s) 
 
 // -------------------------------------------------------------------- start
 const linked = await fromHash();
-let start = linked, returning = false;
-try { const kept = localStorage.getItem(STORE); returning = !!kept; start ??= kept; } catch { /* private mode */ }
+let start = linked;
+try { const kept = localStorage.getItem(STORE); start ??= kept; } catch { /* private mode */ }
 await Promise.all(['20px "Dock Seven"', '37px "Jersey 10"'].map((f) => document.fonts.load(f))).catch(() => {}); // panels are measured with it
 view = layoutView();
 if (start && !setText(start, true)) setText(PRESETS[0]!.text, true);
@@ -615,7 +554,6 @@ attachSounds(); attachFlicker();
 addEventListener('resize', () => { place(); marks(); follow(); });
 cabin.set('deck', true, true); cabin.set('main', false, true); cabin.set('photo', false, true);
 place(); marks();
-if (!returning && !linked && !narrow.matches && !LIGHT) open('presets');
 draw();
 // Everything moves from the start. The scripts add ?still, because they need the same picture every time
 if (!still.matches && !new URLSearchParams(location.search).has('still')) togglePlay();

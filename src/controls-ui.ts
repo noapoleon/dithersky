@@ -1,7 +1,7 @@
-// The metal slider, for photo mode and the music. Everything on the tablet's screen is in crt.ts.
+// The slider for photo mode and the music. Everything on the pane is in crt.ts.
 import { SCHEMA, type Recipe, type Value } from './schema.ts';
 import { h } from './dom.ts';
-import { ART, skin } from './metal.ts';
+import { ART } from './icons.ts';
 
 export interface KnobHost { recipe(): Recipe; set(path: string[], value: Value): void; commit(): void }
 export interface Widget { el: HTMLElement; refresh(): void; wide?: boolean }
@@ -26,12 +26,12 @@ export function track(r: HTMLInputElement): () => void { const show = (): void =
 export function knob(host: KnobHost, sk: string, k: string): Widget {
   const p = SCHEMA[sk]!.params[k]!, path = [sk, k], id = `p-${sk}-${k}`, get = (): number => host.recipe().values[sk]![k] as number, commit = (): void => host.commit();
   if (p.kind !== 'range') throw new Error(`${id} is not a slider`);
-  const range = h('input', { type: 'range', id, min: p.min, max: p.max, step: p.step, class: 'rail', 'data-tip': `${p.label}. Double-click to reset`,
+  const range = h('input', { type: 'range', id, min: p.min, max: p.max, step: p.step, class: 'meter', 'data-tip': `${p.label}. Double-click to reset`,
     change: commit, input: () => host.set(path, range.valueAsNumber), dblclick: () => { host.set(path, p.def); commit(); } });
-  const num = skin(h('input', { type: 'number', class: 'num', min: p.min, max: p.max, step: 'any', 'aria-label': `${p.label}, exact value`, change: () => {
+  const num = h('input', { type: 'number', class: 'num', min: p.min, max: p.max, step: 'any', 'aria-label': `${p.label}, exact value`, change: () => {
     if (Number.isFinite(num.valueAsNumber)) { const v = Math.min(p.max, Math.max(p.min, num.valueAsNumber)); host.set(path, p.step >= 1 ? Math.round(v) : v); commit(); }
     num.value = String(get());
-  } }), 'screen');
+  } });
   sized.observe(range);
   return { el: h('div', { class: 'knob' }, h('label', { for: id }, p.label), num, range), refresh: () => {
     const v = get();

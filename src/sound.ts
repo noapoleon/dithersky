@@ -1,6 +1,5 @@
 // Firm, heavy buttons, built on the sound of a good mechanical keyboard. No recordings: thock.ts
 // works each one out. Every sound has a few takes, played in turn, because a real key never lands the same way twice.
-import { LIGHT } from './mode.ts';
 import { knock, type Knock, type Shape } from './thock.ts';
 
 // Fitted to measurements of a real keyboard, so the balance of the bands and the fading are right
@@ -9,10 +8,7 @@ const RELEASE: Shape = [[80, -16, -47, 26], [125, -30, -33, 26], [200, -17, -20,
 // Buttons on a machine: a muted, heavy knock against a stop, with a little of the snap of a clicky switch left in it.
 // `size` sets the pitch (the real keyboard is 1), `soft` how muted it is, `click` the snap, and `thud` the weight
 const VOICES = {
-  pad: { shape: PRESS, size: 0.44, soft: 7.8, tail: 0.45, thud: 0.8, click: [13, 0.2], loud: 0.27 }, padUp: { shape: RELEASE, size: 0.5, soft: 7.8, tail: 0.4, thud: 0.35, click: [6, 0.24], loud: 0.075 }, // the big keys
-  key: { shape: PRESS, size: 0.5, soft: 7.4, tail: 0.45, thud: 0.68, click: [10, 0.2], loud: 0.225 }, keyUp: { shape: RELEASE, size: 0.56, soft: 7.4, tail: 0.4, thud: 0.3, click: [5, 0.24], loud: 0.065 },
-  main: { shape: PRESS, size: 0.36, soft: 7.6, tail: 0.6, thud: 0.95, click: [17, 0.18], after: [[12, 0.25]], loud: 0.3 }, // Save PNG, the heaviest
-  mainUp: { shape: RELEASE, size: 0.42, soft: 7.6, tail: 0.6, thud: 0.45, click: [8, 0.22], loud: 0.09 },
+  key: { shape: PRESS, size: 0.5, soft: 7.4, tail: 0.45, thud: 0.68, click: [10, 0.2], loud: 0.225 },
   lock: { shape: PRESS, size: 0.42, soft: 9, tail: 0.35, thud: 0.9, loud: 0.26 }, // a greyed-out key: it knocks against its stop, with no snap
   notch: { shape: PRESS, size: 0.46, soft: 7.6, thud: 0.68, click: [9, 0.2], loud: 0.21 }, // the scale slider falling into place
   tick: { shape: RELEASE, size: 0.7, soft: 6.5, tail: 0.4, loud: 0.04 }, stop: { shape: PRESS, size: 0.45, soft: 7.8, thud: 0.6, loud: 0.16 }, // along a slider, and at its ends
@@ -60,18 +56,12 @@ export function play(name: Name, pitch = 1): void {
 
 /** Browsers may give a press on a greyed-out key to what is around it, so look for the key by its place. */
 const greyed = (t: Element, x: number, y: number): Element | null => t.closest('button:disabled') ?? [...t.querySelectorAll('button:disabled')].find((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && x >= b.left && x < b.right && y >= b.top && y < b.bottom; }) ?? null;
-/** Which sound a control makes, going down and coming back up. */
-function voice(t: EventTarget | null): [Name, Name | null] | null {
+/** Which sound a control makes. */
+function voice(t: EventTarget | null): Name | null {
   const e = (t as Element | null)?.closest?.('button, select, .cap');
   if (!e || (e as HTMLButtonElement).disabled) return null;
-  if (e.matches('.type')) return ['notch', null];
-  if (LIGHT) return ['cell', null];
-  if (e.matches('.padkey')) return ['pad', 'padUp'];
-  if (e.closest('.crt')) return ['cell', null]; // glass has no keys to press
-  if (e.matches('#scales button')) return ['notch', null];
-  if (e.matches('[data-skin=main]')) return ['main', 'mainUp'];
-  if (e.matches('.cap, select')) return ['cap', null];
-  return ['key', 'keyUp'];
+  if (e.matches('.type')) return 'notch';
+  return 'cell'; // glass has no keys to press
 }
 const TICKS = 24, places = new WeakMap<Element, number>();
 let lastTick = 0;
@@ -88,9 +78,9 @@ function slide(r: HTMLInputElement): void {
 }
 
 export function attachSounds(): void {
-  let up: Name | null = null, pad: { x: number; y: number } | null = null;
-  const press = (t: EventTarget | null): void => { const v = voice(t); if (v) { play(v[0]); up = v[1]; } };
-  const lift = (): void => { if (up) play(up); up = null; pad = null; for (const e of document.querySelectorAll('.stuck')) e.classList.remove('stuck'); };
+  let pad: { x: number; y: number } | null = null;
+  const press = (t: EventTarget | null): void => { const v = voice(t); if (v) play(v); };
+  const lift = (): void => { pad = null; for (const e of document.querySelectorAll('.stuck')) e.classList.remove('stuck'); };
   addEventListener('pointerdown', (e) => {
     if (e.button) return;
     const t = e.target as Element;
@@ -103,6 +93,5 @@ export function attachSounds(): void {
   for (const n of ['pointerup', 'pointercancel']) addEventListener(n, lift, true);
   addEventListener('pointermove', (e) => { if (pad && Math.hypot(e.clientX - pad.x, e.clientY - pad.y) > 10) { pad = { x: e.clientX, y: e.clientY }; play('tick'); } }, { capture: true, passive: true });
   addEventListener('keydown', (e) => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ') && (e.target as Element).matches?.('button')) press(e.target); }, true);
-  addEventListener('keyup', lift, true);
   addEventListener('input', (e) => { const t = e.target as HTMLInputElement; if (t.type === 'range') slide(t); }, true);
 }

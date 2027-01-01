@@ -1,6 +1,6 @@
-// The small sign that comes out of the hull on rods, at the top right: GitHub, hiding the panels and music. The music player is bolted under it.
+// At the top right: GitHub, hiding the panels and music. The music player hangs under them.
 import { choice, group, h, key } from './dom.ts';
-import { icon, skin } from './metal.ts';
+import { icon } from './icons.ts';
 import { levels, musicOn, musicSeed, musicStyle, musicVolume, musicWanted, nextSong, playMusic, setMusicStyle, setMusicVolume, silence, tuneName, wantMusic } from './music.ts';
 import { STYLES } from './score.ts';
 import { setSound, soundOn } from './sound.ts';
@@ -8,9 +8,7 @@ import { track } from './controls-ui.ts';
 
 export const REPO = 'https://github.com/noapoleon/dithersky';
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const big = (name: string, tip: string, id: string, click: () => void, pressed?: boolean): HTMLButtonElement => { const b = key('', click, { id, tip, skin: 'flat', class: 'signkey', pressed }); b.append(icon(name, true)); return b; };
-/** What a sign stands on. */
-export const rods = (): HTMLElement => h('div', { class: 'rods', 'aria-hidden': 'true' }, h('i'), h('i'));
+const big = (name: string, tip: string, id: string, click: () => void, pressed?: boolean): HTMLButtonElement => { const b = key('', click, { id, tip, class: 'signkey', pressed }); b.append(icon(name, true)); return b; };
 
 /** How long a sign takes to go up or come down. The same as in style.css. */
 const LIFT_MS = still.matches ? 0 : 220;
@@ -39,18 +37,18 @@ export class Sign {
   constructor(root: HTMLElement, o: { picture(): void }) {
     this.el = root;
     this.toggle = big('note', 'Music and sound', 'music', () => { const on = this.toggle.getAttribute('aria-pressed') !== 'true'; this.show(on); this.choose(on); }, false);
-    this.play = key('', () => { if (!musicOn()) this.mute(false); this.choose(!musicOn()); }, { skin: 'flat', icon: 'play', id: 'music-play', tip: 'Play or pause the music' });
-    this.sound = key('', () => this.mute(soundOn()), { skin: 'flat', icon: 'sound', id: 'sound', tip: 'All sound on or off: the music and the keys' });
-    const volume = h('input', { type: 'range', class: 'rail', min: 0, max: 1, step: 0.01, value: musicVolume(), 'aria-label': 'Music volume', 'data-tip': 'Music volume', input: () => { setMusicVolume(volume.valueAsNumber); show(); } }), show = track(volume);
+    this.play = key('', () => { if (!musicOn()) this.mute(false); this.choose(!musicOn()); }, { icon: 'play', id: 'music-play', tip: 'Play or pause the music' });
+    this.sound = key('', () => this.mute(soundOn()), { icon: 'sound', id: 'sound', tip: 'All sound on or off: the music and the keys' });
+    const volume = h('input', { type: 'range', class: 'meter', min: 0, max: 1, step: 0.01, value: musicVolume(), 'aria-label': 'Music volume', 'data-tip': 'Music volume', input: () => { setMusicVolume(volume.valueAsNumber); show(); } }), show = track(volume);
     const styles = choice('Kind of music', STYLES, (k) => { setMusicStyle(k); styles.show(k); this.mute(false); if (!musicOn()) this.choose(true); });
     styles.el.classList.remove('joined'); styles.el.classList.add('kinds'); styles.show(musicStyle());
-    this.unit = h('div', { id: 'player', hidden: true }, rods(), skin(h('div', { class: 'plate' },
-      h('div', { class: 'row' }, skin(h('div', { class: 'tune' }, this.name, this.bars), 'screen')),
-      h('div', { class: 'row' }, group('set', this.play, key('', () => { nextSong(); this.refresh(); }, { skin: 'flat', icon: 'next', id: 'music-next', tip: 'Another song. The picture stays as it is' }), this.sound), volume), styles.el), 'sign'));
+    this.unit = h('div', { id: 'player', hidden: true }, h('div', { class: 'plate' },
+      h('div', { class: 'row' }, h('div', { class: 'tune' }, this.name, this.bars)),
+      h('div', { class: 'row' }, group('set', this.play, key('', () => { nextSong(); this.refresh(); }, { icon: 'next', id: 'music-next', tip: 'Another song. The picture stays as it is' }), this.sound), volume), styles.el));
     // On small windows the keys hang below a single one
     this.menu = big('menu', 'More: GitHub, maximize, music and sound', 'more', () => this.open(!root.classList.contains('open')), false);
-    root.append(h('div', { id: 'menu' }, rods(), skin(h('div', { class: 'plate' }, group('set', this.menu)), 'sign')), h('div', { id: 'links' }, rods(), skin(h('div', { class: 'plate' }, group('set', big('github', 'Dithersky on GitHub: the code, and a star if you like it', 'github', () => window.open(REPO, '_blank', 'noopener')),
-      big('maximize', 'Maximize: only the picture, and you can still move around in it', 'hide', o.picture), this.toggle)), 'sign')), this.unit);
+    root.append(h('div', { id: 'menu' }, h('div', { class: 'plate' }, group('set', this.menu))), h('div', { id: 'links' }, h('div', { class: 'plate' }, group('set', big('github', 'Dithersky on GitHub: the code, and a star if you like it', 'github', () => window.open(REPO, '_blank', 'noopener')),
+      big('maximize', 'Maximize: only the picture, and you can still move around in it', 'hide', o.picture), this.toggle))), this.unit);
     this.refresh(); silence(!soundOn()); this.faces();
     // The player is out and ready from the start where there is room for it. Browsers keep it silent until the first click or key
     if (musicWanted() && innerWidth >= 1000 && innerHeight >= 640) {

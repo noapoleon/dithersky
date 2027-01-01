@@ -1,7 +1,7 @@
-// Demo: the interface as light on the window. No metal: everything that does something is moved here from the console, not made again.
+// Lays out the interface, which is only light on the window: lines, letters and smoked glass.
 import './light.css';
 import { h } from './dom.ts';
-import { ART, icon, snugTimeline } from './metal.ts';
+import { ART, icon, snugTimeline } from './icons.ts';
 import { SCHEMA, type Scale, type Value } from './schema.ts';
 import type { Facts } from './facts.ts';
 import type { KnobHost } from './controls-ui.ts';
@@ -9,10 +9,9 @@ import type { KnobHost } from './controls-ui.ts';
 export interface LightParts {
   deck: HTMLElement; main: HTMLElement; host: KnobHost; narrow: MediaQueryList; open(): boolean;
   dialKeys: HTMLButtonElement[]; dialRange: HTMLInputElement; scaleMenu: HTMLElement; glyphs: Record<Scale, string>;
-  readout: HTMLElement; play: HTMLElement; timeline: HTMLElement; photoKey: HTMLElement;
+  readout: HTMLElement; play: HTMLElement; timeline: HTMLElement; undo: HTMLElement; redo: HTMLElement; keys: Record<'home' | 'presets' | 'random' | 'card' | 'share' | 'help' | 'photo', HTMLElement>;
 }
 const PITCH = 42, TICK = 12;
-const $ = (s: string): HTMLElement => document.querySelector<HTMLElement>(s)!;
 const art = (n: number): number => Math.floor(n / ART) * ART;
 
 /** A shade that thins out in dither, so light stays readable on a bright sky. It starts at the edge of the window. */
@@ -63,15 +62,12 @@ export class Light {
     this.q = q;
     q.deck.style.setProperty('--shade-top', shade(46, false)); q.deck.style.setProperty('--shade-bottom', shade(52, true));
     this.left = new Ruler('left', q.host); this.right = new Ruler('right', q.host);
-    q.dialKeys.forEach((b, i) => { const name = b.textContent!; b.dataset.name = name; b.setAttribute('aria-label', name); b.dataset.tip = name; b.replaceChildren(icon(q.glyphs[b.dataset.scale as Scale], true)); b.className = 'type'; b.style.left = `${i * PITCH}px`; });
-    const key = (id: string): HTMLElement => $(`#open-${id}`), keys = (cls: string, ...list: HTMLElement[]): HTMLElement => h('div', { class: `keys3 ${cls}` }, ...list);
-    q.photoKey.querySelector('span')!.textContent = 'Photo';
-    this.time = h('div', { class: 'time' }, q.play, q.timeline, $('#undo'), $('#redo'));
-    this.dock = h('div', { class: 'dock' }, keys('make', key('home'), key('presets'), key('random')), this.time, keys('send', q.photoKey, key('card'), key('share'), key('help')));
-    const types = h('div', { class: 'kindbar' }, h('div', { class: 'types' }, ...q.dialKeys, q.dialRange, this.tag), q.scaleMenu);
-    for (const s of ['#controls', '#info', '#plate', '#rails']) $(s).remove();
+    q.dialKeys.forEach((b, i) => { const name = b.textContent!; b.dataset.name = name; b.setAttribute('aria-label', name); b.replaceChildren(icon(q.glyphs[b.dataset.scale as Scale], true)); b.style.left = `${i * PITCH}px`; });
+    const k = q.keys, keys = (cls: string, ...list: HTMLElement[]): HTMLElement => h('div', { class: `keys3 ${cls}` }, ...list);
+    this.time = h('div', { class: 'time' }, q.play, q.timeline, q.undo, q.redo);
+    this.dock = h('div', { class: 'dock' }, keys('make', k.home, k.presets, k.random), this.time, keys('send', k.photo, k.card, k.share, k.help));
+    const types = h('div', { class: 'kindbar' }, h('div', { class: 'types', role: 'group', 'aria-label': 'Scale' }, ...q.dialKeys, q.dialRange, this.tag), q.scaleMenu);
     q.deck.append(h('div', { class: 'corners', 'aria-hidden': 'true' }), q.readout, types, this.facts, this.left.el, this.right.el, this.dock);
-    for (const r of document.querySelectorAll('#photo .rail, #sign .rail')) r.classList.replace('rail', 'meter');
   }
 
   place(): void {

@@ -5,7 +5,7 @@ export const buffer = (w: number, h: number): Buf => ({ w, h, d: new Uint32Array
 type Rgb = readonly [number, number, number];
 /** A colour, or a step on the ramp. Halves fall between two steps. */
 export type Ink = number | Rgb;
-export const ORANGE: Rgb = [255, 138, 46], HOT: Rgb = [255, 214, 150], EMBER: Rgb = [184, 74, 34], RED: Rgb = [229, 72, 77];
+export const ORANGE: Rgb = [255, 138, 46], HOT: Rgb = [255, 214, 150];
 /** Shade to light, 0 to 11. */
 export const RAMP = ['#0b0c0f', '#16171b', '#212327', '#2f3135', '#424549', '#585b5f', '#6d6f72', '#8a8985', '#a8a49d', '#c8c2b7', '#e4dfd5', '#faf7f0'] as const;
 const STEPS = RAMP.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as unknown as Rgb);
@@ -32,7 +32,6 @@ export const finish = (i: number, j: number, t = 0.5): number => (t === 0.5 ? 0 
 /** Radii of the corners: top left, top right, bottom right, bottom left. Below zero, the corner is cut at 45 degrees, with both ends of the cut rounded off. */
 export type Corners = readonly [number, number, number, number];
 const all = (r: number | Corners): Corners => (typeof r === 'number' ? [r, r, r, r] : r);
-const less = (r: Corners, n: number): Corners => r.map((v) => (v < 0 ? Math.min(0, v + Math.round(n * 0.6)) : Math.max(0, v - n))) as unknown as Corners;
 /** Is this dot inside a box with rounded corners? */
 export function within(i: number, j: number, x: number, y: number, w: number, h: number, c: Corners): boolean {
   if (i < x || j < y || i >= x + w || j >= y + h) return false;
@@ -128,26 +127,5 @@ export function recess(b: Buf, x: number, y: number, w: number, h: number, radiu
     else dot(b, i, j, floor + (glass ? (j & 1 ? 0.45 : 0) : floor >= 1.5 ? finish(i, j) : 0));
   });
 }
-/** A shallow tray that a group of keys sits in, with the same gap at the left, the right and the bottom. The keys are tall, so they hide most of the gap behind them. The last row and column are the lit lip. */
-export const tray = (b: Buf, x: number, y: number, w: number, h: number): void => recess(b, x - 1, y, w + 3, h + 2, 5, { wall: 0.6, lip: 7.4 });
-/** What a part throws on what is behind it. */
-export const shadow = (b: Buf, x: number, y: number, w: number, h: number, r: number, a: number): void => { plain(b, x - 1, y - 1, w + 2, h + 2, r + 1, 0, a * 0.5); plain(b, x, y, w, h, r, 0, a); };
-export function vent(b: Buf, x: number, y: number, n: number, h: number): void { for (let i = 0; i < n; i++) { fill(b, x + i * 3, y, 1, h, 1); fill(b, x + i * 3 + 1, y + 1, 1, h, 6.6); } }
-/** Bars between two parts, lying down or standing. */
-export function pipe(b: Buf, x: number, y: number, w: number): void { [5, 7.5, 9, 6, 3.5, 2].forEach((c, j) => fill(b, x, y + j, w, 1, c)); for (const c of [x, x + w - 3]) { fill(b, c, y - 1, 3, 8, 4); fill(b, c, y - 1, 3, 1, 7); fill(b, c, y + 6, 3, 1, 2); } }
-/** A screw head with a cross. */
-export function screw(b: Buf, x: number, y: number): void { plain(b, x, y, 6, 6, 3, 1.5); plain(b, x + 1, y + 1, 4, 4, 2, 7); fill(b, x + 1, y + 2, 4, 1, 2.5); fill(b, x + 2, y + 1, 1, 4, 2.5); dot(b, x + 3, y + 1, 9); }
-/** A piece of polished round rod, standing up. */
-export function post(b: Buf, x: number, y: number, h: number): void { [4, 6, 8, 9.5, 7.5, 6, 5, 3.5, 2.5].forEach((c, i) => fill(b, x + i, y, 1, h, c)); }
 /** A square status light in a dark socket. */
 export function lamp(b: Buf, x: number, y: number, c: Rgb | null): void { plain(b, x, y, 5, 5, 0, 1); fill(b, x + 1, y + 1, 3, 3, c ?? 3); fill(b, x + 1, y + 1, 2, 1, c ? HOT : 4.5); if (c) fill(b, x + 1, y + 3, 3, 1, c === ORANGE ? [226, 104, 34] : c, 0.8); }
-/** How many dots a key covers of the one behind it. */
-export const LAP = 3;
-/** A key in its own socket, one dot wide all round. Keys in a group share the socket between them. Pressed, it sinks. */
-export function keycap(b: Buf, o: { r?: Corners; g?: number; rim?: number; front?: number; down?: boolean; socket?: number; sink?: number; wear?: readonly [number, number, boolean?]; /** It stands in front of another key, and covers the foot of it. */ lap?: boolean } = {}): void {
-  const { r = [4, 4, 4, 4], g = 6, rim = 2.4, front = 3, down, socket = 1, sink = down ? front - 1 : 0, wear, lap } = o, inner = less(r, 1);
-  plain(b, 0, 0, b.w, b.h, r, socket);
-  if (sink) plain(b, 1, 1, b.w - 2, b.h - 2, inner, 0);
-  if (lap) b.d.fill(0, 0, b.w * LAP); // the front of the key behind shows here
-  block(b, 1, 1 + sink, b.w - 2, b.h - 2 - sink, inner, { front: front - sink, g: down ? g - 2 : g, rim: down ? 1 : rim, dull: down, wear });
-}

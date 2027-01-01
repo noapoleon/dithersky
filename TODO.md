@@ -1,6 +1,7 @@
 # To do
 
 ## Next
+- [ ] Photo mode: an overlay with the planet's info, for PNG, GIF and video
 - [ ] A 15 to 20 second ad, once the style is settled
 - [ ] Gallery: needs a server and someone to moderate it
 - [ ] Replace mp4-muxer with Mediabunny, its successor
@@ -11,7 +12,12 @@
 ## Loose ends
 - [ ] Try it in Safari (needs a Mac or iPhone)
 
+## Later, maybe
+- [ ] The metal interface. It waits on the `metal-interface` branch, and the pixel art cockpit on `cockpit-demo`
+
 ## Done
+- [x] An interface made of light instead of metal
+- [x] 32 colour sets
 - [x] Slider with names above and below, and six new types: ring world, comet, pulsar, supernova remnant, merger, wormhole
 - [x] ID card with a metal frame and two old screens
 - [x] Chunkier pixels, new keys and icons, and an ID card that moves

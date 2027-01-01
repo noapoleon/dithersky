@@ -1,16 +1,16 @@
-// Widgets for the tablet's screen. Everything on it is flat light on black glass: no metal, no bevels.
+// Widgets for the pane. Everything on it is flat light on black glass.
 // They are real form controls, so keyboards and screen readers work. See `.crt` in style.css.
 import { SCHEMA, type Value } from './schema.ts';
 import { SWITCHES } from './layout.ts';
 import { h, type KeyOptions } from './dom.ts';
-import { icon } from './metal.ts';
+import { icon } from './icons.ts';
 import { TIPS, WORDS, type KnobHost, type Widget } from './controls-ui.ts';
 
 /** One block of a bar and the gap after it, in CSS pixels. */
 const CELL = 9;
-/** A word you can touch. `skin: 'main'` makes it a lit block, and the others have an outline. */
+/** A word you can touch. `lead` makes it a lit block, and the others have an outline. */
 export function key(text: string, click: () => void, o: KeyOptions = {}): HTMLButtonElement {
-  const b = h('button', { type: 'button', id: o.id, class: `c ${o.skin === 'main' ? 'lead ' : ''}${o.class ?? ''}`, 'data-tip': o.tip, 'aria-label': o.label ?? (text ? undefined : o.tip), 'aria-pressed': o.pressed === undefined ? undefined : String(o.pressed), click });
+  const b = h('button', { type: 'button', id: o.id, class: `c ${o.lead ? 'lead ' : ''}${o.class ?? ''}`, 'data-tip': o.tip, 'aria-label': o.label ?? (text ? undefined : o.tip), 'aria-pressed': o.pressed === undefined ? undefined : String(o.pressed), click });
   if (o.icon) b.append(icon(o.icon));
   if (text) b.append(h('span', {}, text));
   if (o.job) { b.dataset.job = o.job; b.dataset.label = text; }

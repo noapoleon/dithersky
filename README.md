@@ -10,11 +10,11 @@
 
 No account, no install, no server. Free for anything noncommercial.
 
-[Features](#features) · [Run it](#run-it) · [The console](#the-console) · [Recipes](#recipes) · [Code](#code) · [License](#license)
+[Features](#features) · [Run it](#run-it) · [The interface](#the-interface) · [Recipes](#recipes) · [Code](#code) · [License](#license)
 
 </div>
 
-![The console, with the settings of a planet on the tablet next to the picture](docs/console.png)
+![The interface, with the settings of a planet under the picture](docs/interface.png)
 
 ## Features
 
@@ -46,24 +46,24 @@ Set `PORT` to use another port. Docker is optional: `npm run dev` never needs it
 
 `npm run build` writes a static site to `dist/`. It uses relative paths, so any host or subfolder works. For GitHub Pages, set **Settings → Pages → Source** to **GitHub Actions**, then push to `main`.
 
-## The console
+## The interface
 
-The picture fills the screen, and a console with two parts sits below it. The left part says what this place is, and has the keys that bring up the tablet. The right part holds what works right away. Press a key again, or `Esc`, to put the tablet away.
+Everything is light on the window of a spaceship, so the picture fills the whole screen behind it. Press a key again, or `Esc`, to close what it opened.
 
 | Part | What it does |
 | --- | --- |
-| Place | Name, kind and seed |
-| Keys | **Settings**, presets, random, ID card, share and help. Each opens its page on the tablet |
-| Tablet | Settings starts with a button for each thing you can change, from the planet to the camera, with the maths at the end. Small lights show which layers are in the picture. Back and home lead to the menus again |
-| Scale | Slide from the ground up to galaxy clusters and black holes |
-| Controls | Timeline, undo, redo and photo mode |
-| Sign | At the top right: GitHub, maximize, and the music player, with music made from the seed and one switch for all sound |
+| Top left | Name, kind and seed. Point at anything to read what it does |
+| Top middle | The 13 types of place, from the ground to black holes. Click one, or drag along the line |
+| Top right | GitHub, maximize, and the music player, with music made from the seed and one switch for all sound |
+| Sides | Two rulers that turn the camera: tilt at the left, distance at the right |
+| Bottom | **Settings**, presets, random, the timeline, undo, redo, photo mode, ID card, share and help |
+| Settings | A list of everything you can change at the left, from the planet to the camera and the maths. Small lights show which layers are in the picture. **Style → Palette** has 32 colour sets for the whole scene |
 
 **Random** rolls a whole new object, or only its shape, colours, light, camera, sky, moons or pixel style. **Maths** has the formulas and the whole recipe as YAML. **Share** copies a link, a short string or YAML, and imports any of them. A link to a preset shows its ID card in chats and posts. A link to your own settings shows the general Dithersky picture, because the settings are in the part of the link that never leaves the browser.
 
 **Presets → Daily** is the planet of the day: the date picks it, so everyone gets the same one. Its link looks like `#day=2026-12-31`.
 
-In a small window the two parts share one frame. While the tablet is open, only the keys stay. On a phone, the key with three bars holds GitHub, maximize, music and sound. Pinch the picture to zoom.
+In a small window the rulers go, and the key with three bars holds GitHub, maximize, music and sound. On a phone, the types are in a menu. Pinch the picture to zoom.
 
 ## Moving camera
 
@@ -71,7 +71,7 @@ In a small window the two parts share one frame. While the tablet is open, only 
 
 ## Photo mode
 
-Every picture is made here. Press the big **Photo mode** key, or `C`. Drag the corners and edges to crop, and drag inside the frame to move it. Choose a fixed ratio (1:1, 5:4, 4:3, 3:2, 16:9, 2:1, 21:9 or your own), switch between landscape and portrait, or pick an exact size. The saved PNG, GIF or video is what the frame shows.
+Every picture is made here. Press the **Photo** key, or `C`. Drag the corners and edges to crop, and drag inside the frame to move it. Choose a fixed ratio (1:1, 5:4, 4:3, 3:2, 16:9, 2:1, 21:9 or your own), switch between landscape and portrait, or pick an exact size. The saved PNG, GIF or video is what the frame shows.
 
 Then choose what to save: a PNG, a looping GIF, a looping MP4, or a sprite sheet for games, with a clear background if you want one. Among the exact sizes are wallpapers for phones, desktops and ultrawide screens. **ID card**, in the keys, makes a card of the place, as a picture or a looping GIF.
 
@@ -129,15 +129,17 @@ To add a preset, drop a YAML file in `src/presets`, then run `npm run thumbs`, `
 | `src/shaders/style.glsl` | Palette, dithering, tone |
 | `src/view.ts` | What part of the scene is on screen, and what part is saved |
 | `src/layout.ts` | Which knob sits on which page |
-| `src/metal.ts` | Draws the console, the tablet's frame, the icons and every key. The shapes come from `src/solid.ts`: to restyle the keys, change `keycap()` |
-| `src/cabin.ts` | Moves the panels, and draws the tablet's frame where it is |
-| `src/ui.ts`, `src/crt.ts` | The menus and pages on the tablet's screen, and the flat widgets on them |
-| `src/glow.ts`, `src/flicker.ts` | The glow around everything lit, and the jitter of the screens |
-| `src/sound.ts`, `src/thock.ts` | Heavy button sounds, generated from measurements of a real keyboard, with no recordings: tune them in `VOICES`, and the loudness in `VOLUME` |
-| `src/score.ts`, `src/music.ts`, `src/sign.ts` | The composer, the player's sound, and the sign at the top right with its player |
+| `src/light.ts`, `src/light.css` | Lays out the interface: the keys, the types, the timeline and the rulers at the sides |
+| `src/cabin.ts` | Opens and closes the panels |
+| `src/ui.ts`, `src/crt.ts` | The pages with settings, and the widgets on them |
+| `src/icons.ts` | Every icon, as dots |
+| `src/colors.ts` | The ready-made colour sets |
+| `src/flicker.ts` | The jitter of the screens |
+| `src/sound.ts`, `src/thock.ts` | Button sounds, generated from measurements of a real keyboard, with no recordings: tune them in `VOICES`, and the loudness in `VOLUME` |
+| `src/score.ts`, `src/music.ts`, `src/sign.ts` | The composer, the player's sound, and the links and player at the top right |
 | `src/motion.ts` | Camera moves |
 | `scripts/pages.ts`, `scripts/cards.ts` | A page for every preset, so that a link to it shows its ID card, and the cards themselves |
-| `src/daily.ts`, `src/facts.ts`, `src/card.ts` | Planet of the day, the facts about a place, and its ID card |
+| `src/daily.ts`, `src/facts.ts`, `src/card.ts` | Planet of the day, the facts about a place, and its ID card, with a metal frame from the shapes in `src/solid.ts` |
 | `src/export.ts`, `src/video.ts`, `src/sheet.ts` | GIFs, videos and sprite sheets |
 | `src/photo.ts` | Photo mode: framing, and saving in every format |
 | `src/controls.ts` | Blender-style viewport controls |

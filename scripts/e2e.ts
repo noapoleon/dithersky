@@ -19,16 +19,12 @@ function helpers(page: Page) {
   /** Waits until the panels have stopped moving. */
   const settled = async () => { let same = 0; while (same < 3) { same = await page.evaluate(() => !('moving' in document.body.dataset)) ? same + 1 : 0; await wait(40); } await ready(); };
   const click = async (s: string) => { await page.waitForSelector(s); await page.click(s); };
-  /** Goes to a page the way people do: with its own key, or with Settings, the first menu, the button, and one more button when that is a menu too. */
+  /** Goes to a page the way people do: with its own key, or with Settings and the list at the left. Then the `n`th of its pages. */
   const thing = async (id: string, n = 1) => {
     await page.evaluate((id, n) => {
-      const hit = (q: string) => { const e = document.querySelector<HTMLElement>(q); if (!e) throw new Error(`no ${q}`); e.click(); }, main = document.getElementById('main')!, lit = (q: string) => document.querySelector(q)!.getAttribute('aria-pressed') === 'true';
-      if (document.getElementById(`open-${id}`)) { if (!lit(`#open-${id}`)) hit(`#open-${id}`); if (document.getElementById('panel-back')) hit('#panel-back'); } else {
-        if (!lit('#open-home')) hit('#open-home');
-        if (main.dataset.shown !== 'home') hit('#panel-home');
-        hit(`#main [data-go=${id}]`);
-      }
-      if (main.dataset.page === 'menu') hit(`#main .tile:nth-child(${n})`); else if (n > 1) hit('#open-import');
+      const hit = (q: string) => { const e = document.querySelector<HTMLElement>(q); if (!e) throw new Error(`no ${q}`); e.click(); }, lit = (q: string) => document.querySelector(q)!.getAttribute('aria-pressed') === 'true';
+      if (document.getElementById(`open-${id}`)) { if (!lit(`#open-${id}`)) hit(`#open-${id}`); } else { if (!lit('#open-home')) hit('#open-home'); hit(`.nav [data-go=${id}]`); }
+      if (document.querySelector('.tabs')) hit(`.tabs button:nth-child(${n})`); else if (n > 1) throw new Error(`${id} has one page`);
     }, id, n);
     await page.waitForSelector(`#main[data-shown=${id}] .content`); await settled();
   };
@@ -46,8 +42,8 @@ const canvasSettings = (text: string) => Object.fromEntries([...(/canvas:\s*(\{[
 
 const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> = {
   async controls(page, check, { settled, thing, yaml, type, undo, shot, click }) {
-    const cx = 580, cy = 430;
-    await check('a first visit opens the presets', async () => { await page.waitForSelector('.presets'); await settled(); await shot('presets');
+    const cx = 580, cy = 200; // above the pane
+    await check('every kind of preset has something in it', async () => { await thing('presets'); await shot('presets');
       assert.equal(await page.$$eval('.presets button', (l) => l.length), 9); for (let i = 2; i <= 14; i++) { await click(`#main .kinds button:nth-child(${i})`); assert.ok(await page.$$eval('.presets button', (l) => l.length) >= 3, `kind ${i}`); } await settled(); await shot('presets-holes'); });
     await check('drag orbits, undo and redo restore', async () => {
       const before = await yaml();
@@ -82,7 +78,7 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
     });
   },
   async layout(page, check, { settled, thing, yaml, type, shot, click }) {
-    await page.waitForSelector('.presets'); await settled();
+    await thing('presets');
     await check('the light pad sets both angles', async () => {
       await thing('light');
       const b = (await (await page.$('.pad'))!.boundingBox())!;
@@ -90,24 +86,27 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
       const v = await page.evaluate(() => ['azimuth', 'elevation'].map((k) => Number((document.getElementById(`p-light-${k}`) as HTMLInputElement).value)));
       assert.ok(Math.abs(v[0]!) <= 2 && v[1]! > 45, String(v));
     });
-    await check('no page is cut off at 1400 x 860, and every object opens', async () => {
+    await check('every page of every type opens, and none is too wide', async () => {
       const over: string[] = [], cut = new Set<string>();
-      await thing('light'); await click('#panel-home'); await settled();
+      await thing('light');
       const look = async (at: string) => {
-        for (const t of await page.$$eval('.knob > label, .label, .colour > span, .c, .k, .t, .tile, .crt h2', (l) => l.filter((e) => e.getClientRects().length && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent!))) cut.add(t);
-        if (await page.$eval('.content', (e) => e.scrollHeight > e.clientHeight + 2 || e.scrollWidth > e.clientWidth + 2)) over.push(`${at}: ${await page.$eval('.content', (e) => `${e.scrollHeight - e.clientHeight} tall, ${e.scrollWidth - e.clientWidth} wide`)}`);
+        for (const t of await page.$$eval('.knob > label, .label, .colour > span, .c, .k, .tile, .crt h2', (l) => l.filter((e) => e.getClientRects().length && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent!))) cut.add(t);
+        if (await page.$eval('.content', (e) => e.scrollWidth > e.clientWidth + 2)) over.push(at);
       };
-      await look('home'); await shot('home');
-      for (const id of await page.$$eval('#main .tile', (l) => l.map((e) => (e as HTMLElement).dataset.go!).filter((x) => x !== 'maths'))) {
-        await page.evaluate((id) => { if (document.getElementById('main')!.dataset.shown !== 'home') document.getElementById('panel-home')!.click(); document.querySelector<HTMLElement>(`#main [data-go=${id}]`)!.click(); }, id); await settled(); await look(id);
-        const n = await page.$$eval('#main .tile', (l) => l.length);
-        for (let i = 1; i <= n; i++) { await click(`#main .tile:nth-child(${i})`); await settled(); await look(`${id} ${i}`); await click('#panel-back'); await settled(); }
+      await shot('home');
+      for (const scale of await page.$$eval('.type', (l) => l.map((e) => (e as HTMLElement).dataset.scale!))) {
+        await click(`.type[data-scale=${scale}]`);
+        for (const id of await page.$$eval('.nav .tile', (l) => l.map((e) => (e as HTMLElement).dataset.go!))) {
+          await click(`.nav [data-go="${id}"]`); assert.equal(await page.$eval('#main', (e) => (e as HTMLElement).dataset.shown), id); await look(`${scale} ${id}`);
+          for (let i = 2; i <= await page.$$eval('.tabs button', (l) => l.length); i++) { await click(`.tabs button:nth-child(${i})`); await look(`${scale} ${id} ${i}`); }
+        }
       }
+      await click('.type[data-scale=orbit]'); await settled();
       assert.deepEqual([over, [...cut]], [[], []]);
     });
-    await check('the view and the tablet hold still while one page replaces another', async () => {
+    await check('the view and the pane hold still while one page replaces another', async () => {
       await thing('body'); await shot('panel');
-      for (const next of ['#panel-home', '[data-go=maths]', '[data-go=maths]', '#open-presets', '#open-share']) {
+      for (const next of ['.nav [data-go=light]', '.nav [data-go=maths]', '.tabs [data-go=yaml]', '#open-presets', '#open-share']) {
         const r = await page.evaluate(async (next) => {
           const c = document.getElementById('canvas') as HTMLCanvasElement, seen = new Set<string>(), t0 = performance.now(), foot = () => { const b = document.getElementById('main')!.getBoundingClientRect(); return `${b.left} ${b.top} ${b.width} ${b.height}`; }, feet = new Set([foot()]);
           (document.querySelector(next) as HTMLElement).click();
@@ -117,62 +116,65 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
         assert.deepEqual(r, [1, 1], next); await settled();
       }
     });
-    await check('back goes up one level, home goes to the first menu, and a shut tablet is gone', async () => {
+    await check('there is one way to everything, and a closed pane is gone', async () => {
       const at = () => page.$eval('#main', (e) => `${(e as HTMLElement).dataset.shown} ${(e as HTMLElement).dataset.page}`);
-      await thing('body', 2); assert.equal(await at(), 'body 1'); await click('#panel-back'); assert.equal(await at(), 'body menu'); await click('#panel-back'); assert.equal(await at(), 'home menu');
-      await thing('sky', 2); await click('#panel-home'); assert.equal(await at(), 'home menu'); await thing('share', 2); assert.equal(await at(), 'share import'); await click('#panel-back'); assert.equal(await at(), 'share share'); assert.equal(await page.$('#panel-back, #panel-home'), null, 'a page with its own key stands alone');
-      const ways = await page.evaluate(() => { document.getElementById('open-home')!.click(); document.getElementById('panel-home')?.click(); return [...document.querySelectorAll('#main .tile')].filter((e) => document.getElementById(`open-${(e as HTMLElement).dataset.go}`)).length; }); assert.equal(ways, 0, 'one way to everything');
-      await thing('body', 2); await click('#panel-shut'); await settled(); await shot('shut');
-      assert.equal(await page.$eval('#main', (e) => getComputedStyle(e).visibility), 'hidden'); assert.equal(await page.$eval('#rails', (e) => { const c = e as HTMLCanvasElement; return c.width && c.height && getComputedStyle(c).visibility !== 'hidden' ? c.getContext('2d')!.getImageData(0, 0, c.width, Math.max(1, c.height - 40)).data.some((v) => v > 0) : false; }), false, 'nothing is left of it');
+      await thing('body', 2); assert.equal(await at(), 'body 1'); assert.equal(await page.$$eval('.nav [aria-current=true]', (l) => l.map((e) => (e as HTMLElement).dataset.go).join()), 'body');
+      assert.equal(await page.$$eval('.nav .tile', (l) => l.filter((e) => document.getElementById(`open-${(e as HTMLElement).dataset.go}`)).length), 0, 'no part is listed twice');
+      await thing('share', 2); assert.equal(await at(), 'share import'); assert.equal(await page.$('.nav'), null, 'a page with its own key stands alone');
+      await thing('body', 2); await click('#panel-shut'); await settled(); await shot('shut'); assert.equal(await page.$eval('#main', (e) => getComputedStyle(e).visibility), 'hidden');
       await click('#open-home'); await settled(); assert.equal(await at(), 'body 1', 'and it comes back where it was'); await click('#open-home'); await settled(); assert.ok(await page.$eval('#main', (e) => !('open' in (e as HTMLElement).dataset)));
       await thing('body');
     });
     await check('another panel is out in under half a second', async () => {
-      const ms = await page.evaluate(async () => { document.getElementById('panel-home')!.click(); const t0 = performance.now(), m = document.getElementById('main')!; (document.querySelector('[data-go=light]') as HTMLElement).click(); for (let open = 0; open < 2;) { open = m.dataset.shown === 'light' && !m.querySelector<HTMLElement>('.plate')!.style.clipPath ? open + 1 : 0; await new Promise(requestAnimationFrame); if (performance.now() - t0 > 3000) break; } return performance.now() - t0; });
+      const ms = await page.evaluate(async () => { const t0 = performance.now(), m = document.getElementById('main')!; (document.querySelector('.nav [data-go=light]') as HTMLElement).click(); for (let open = 0; open < 2;) { open = m.dataset.shown === 'light' && !m.querySelector<HTMLElement>('.plate')!.style.clipPath ? open + 1 : 0; await new Promise(requestAnimationFrame); if (performance.now() - t0 > 3000) break; } return performance.now() - t0; });
       console.log('   swap', Math.round(ms), 'ms'); assert.ok(ms < 500, `${ms}`); await settled();
     });
-    await check('the scale dial and its names change the scale', async () => {
+    await check('the types of place work as keys and as a slider, and one drag is one step to undo', async () => {
       await type('.dial-range', '8'); assert.match(await yaml(), /scale: galaxy/);
-      await type('.dial-range', '9'); assert.match(await yaml(), /scale: merger/); await type('.dial-range', '7'); assert.match(await yaml(), /scale: remnant/); await click('#scales [data-scale=orbit]'); assert.match(await yaml(), /scale: orbit/);
+      await type('.dial-range', '9'); assert.match(await yaml(), /scale: merger/); await type('.dial-range', '7'); assert.match(await yaml(), /scale: remnant/); await click('.type[data-scale=orbit]'); assert.match(await yaml(), /scale: orbit/);
+      const b = (await (await page.$('.type[data-scale=orbit]'))!.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2, at = () => page.$eval('.type[aria-pressed=true]', (e) => (e as HTMLElement).dataset.scale);
+      await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 2 * b.width, y, { steps: 5 }); await page.mouse.up(); await settled(); assert.equal(await at(), 'system'); await click('#undo'); await settled(); assert.equal(await at(), 'orbit');
     });
   },
   async keys(page, check, { wait, settled, thing, click, shot }) {
-    await page.waitForSelector('.presets'); await settled();
+    await thing('presets');
     await check('every label sits on the 2 px grid, and every key on whole pixels', async () => {
       const off: string[] = [];
       for (const id of ['body', 'light', 'style']) {
         await thing(id);
-        off.push(...await page.$$eval('#deck button[data-skin], #main .c, #main .meter, #main .knob > label, #deck .t, #deck .padkey span', (l) => l.filter((e) => { const b = e.getBoundingClientRect(), n = e.matches('[data-skin], .c, .meter') ? 1 : 2, f = (v: number) => Math.abs(v / n - Math.round(v / n)) > 0.02; return b.width && (f(b.left) || f(b.top)); }).map((e) => `${e.textContent}`)));
+        off.push(...await page.$$eval('#main .c, #main .meter, #main .knob > label', (l) => l.filter((e) => { const b = e.getBoundingClientRect(), n = e.matches('.c, .meter') ? 1 : 2, f = (v: number) => Math.abs(v / n - Math.round(v / n)) > 0.02; return b.width && (f(b.left) || f(b.top)); }).map((e) => `${e.textContent}`)));
       }
       assert.deepEqual(off, []);
     });
     await check('a greyed-out key knocks once', async () => {
       const b = await page.$eval('#redo', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, off: (e as HTMLButtonElement).disabled }; }); assert.ok(b.off);
-      const n = await page.evaluate(() => (window as any).sounds as number), at = () => page.$eval('#redo', (e) => getComputedStyle(e).backgroundImage + e.querySelector('svg')!.getBoundingClientRect().top), was = await at();
-      await page.mouse.move(b.x, b.y); await page.mouse.down(); assert.notEqual(await at(), was, 'it gives a little'); await shot('stuck'); await page.mouse.up(); assert.equal(await at(), was); assert.equal(await page.evaluate(() => (window as any).sounds as number) - n, 1);
+      const n = await page.evaluate(() => (window as any).sounds as number), at = () => page.$eval('#redo', (e) => e.classList.contains('stuck')), was = await at();
+      await page.mouse.move(b.x, b.y); await page.mouse.down(); assert.notEqual(await at(), was, 'it is held'); await shot('stuck'); await page.mouse.up(); assert.equal(await at(), was); assert.equal(await page.evaluate(() => (window as any).sounds as number) - n, 1);
     });
     await check('keys and sliders click, and mute is remembered', async () => {
       await page.evaluate(() => localStorage.setItem('music', 'off')); await page.reload(); await settled(); // the drums would be counted too
       const heard = async (f: () => Promise<unknown>) => { const n = await page.evaluate(() => (window as any).sounds as number); await f(); return await page.evaluate(() => (window as any).sounds as number) - n; };
-      await thing('style'); await click('#panel-back'); await settled();
-      assert.equal(await heard(() => click('.tile:nth-child(2)')), 1, 'glass clicks once'); await thing('style');
+      await thing('style');
+      assert.equal(await heard(() => click('.tabs button:nth-child(2)')), 1, 'glass clicks once'); await thing('style');
       const r = (await (await page.$('#main .meter'))!.boundingBox())!;
       const drag = async () => { await page.mouse.move(r.x + 12, r.y + r.height / 2); await page.mouse.down(); for (let i = 1; i <= 20; i++) { await page.mouse.move(r.x + 12 + ((r.width - 24) * i) / 20, r.y + r.height / 2); await wait(25); } await page.mouse.up(); };
       const n = await heard(drag); console.log('   slider', n, 'clicks'); assert.ok(n >= 12 && n <= 30, `${n} clicks along a slider`);
       await page.focus('#viewport'); await page.keyboard.press('m');
-      assert.equal(await heard(async () => { await drag(); await click('#panel-back'); }), 0, 'muted'); await settled(); assert.equal(await page.evaluate(() => localStorage.getItem('sound')), 'off');
+      assert.equal(await heard(async () => { await drag(); await click('.nav [data-go=light]'); }), 0, 'muted'); await settled(); assert.equal(await page.evaluate(() => localStorage.getItem('sound')), 'off');
       await page.keyboard.press('m'); assert.equal(await page.evaluate(() => localStorage.getItem('sound')), 'on');
     });
-    await check('grids and choices sit together, other keys keep their distance', async () => {
-      const gaps = (q: string) => page.$$eval(q, (l) => l.flatMap((row) => { const k = [...row.children].map((e) => e.getBoundingClientRect()).filter((b) => b.width).sort((a, b) => a.top - b.top || a.left - b.left); return k.slice(1).flatMap((b, i) => (Math.abs(b.top - k[i]!.top) < 1 ? [b.left - k[i]!.right] : [])); }));
-      const tight = await gaps('[data-group]'), loose = await gaps('.line, .run, #photo .row, #player .row');
-      assert.ok(tight.length > 8 && tight.every((g) => g >= -4.1 && g <= -1.9), `${tight}`); assert.ok(loose.every((g) => g >= 4 && g <= 18), `${loose}`);
+    await check('the rulers at the sides turn the camera', async () => {
+      for (const side of ['left', 'right']) {
+        const value = () => page.$eval(`.ruler.${side} b`, (e) => e.textContent), was = await value(), b = (await (await page.$(`.ruler.${side}`))!.boundingBox())!, y = b.y + b.height * 0.8;
+        await page.mouse.click(b.x + 30, y); await settled(); assert.notEqual(await value(), was);
+        const mark = await page.$eval(`.ruler.${side} .mark`, (e) => e.getBoundingClientRect().top); assert.ok(Math.abs(mark - y) < 8, `${side}: ${mark} for ${y}`); await click('#undo'); await settled();
+      }
     });
   },
   async panels(page, check, { settled, thing, shot, click }) {
     await check('quick clicks leave the last panel out, and closing it stays closed', async () => {
       await page.evaluate(async () => { for (const id of ['presets', 'random', 'share']) { (document.querySelector(`#open-${id}`) as HTMLElement).click(); await new Promise((r) => setTimeout(r, 120)); } });
-      await settled(); assert.equal(await page.$eval('#main', (e) => (e as HTMLElement).dataset.shown), 'share'); assert.deepEqual(await page.$$eval('#keypad [aria-pressed=true]', (l) => l.map((e) => e.id)), ['open-share']);
+      await settled(); assert.equal(await page.$eval('#main', (e) => (e as HTMLElement).dataset.shown), 'share'); assert.deepEqual(await page.$$eval('.dock [data-tool][aria-pressed=true]', (l) => l.map((e) => e.id)), ['open-share']);
       await click('#panel-shut'); await settled(); assert.ok(await page.$eval('#main', (e) => !('open' in (e as HTMLElement).dataset)));
       await thing('body');
     });
@@ -211,8 +213,8 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
     });
     await check('every scale compiles from one recipe', async () => {
       const seen = new Set<string>();
-      const all = await page.$$eval('#scales [data-scale]', (l) => l.map((e) => (e as HTMLElement).dataset.scale!));
-      for (const k of all) { await click(`#scales [data-scale=${k}]`); seen.add(await image()); assert.equal(await page.$eval('#toast', (e) => (e as HTMLElement).hidden), true); }
+      const all = await page.$$eval('.type', (l) => l.map((e) => (e as HTMLElement).dataset.scale!));
+      for (const k of all) { await click(`.type[data-scale=${k}]`); seen.add(await image()); assert.equal(await page.$eval('#toast', (e) => (e as HTMLElement).hidden), true); }
       assert.equal(all.length, 13); assert.equal(seen.size, 13);
     });
     await check('a moved nebula keeps its shape when the camera turns', async () => {
@@ -238,7 +240,7 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
       for (let i = 0; i < 10; i++) { await click('#random-all'); await settled(); assert.ok(await error()); await shot(`random-${i}`); }
       await click('#random-surprise'); await settled(); const s = await seed(), before = await image();
       await click('#random-colors'); assert.notEqual(await image(), before); assert.equal(await seed(), s, 'colours only');
-      await click('#scales [data-scale=orbit]'); await thing('light');
+      await click('.type[data-scale=orbit]'); await thing('light');
       const az = () => page.$eval('#p-light-azimuth', (e) => (e as HTMLInputElement).value), old = await az(); await click('#panel-dice'); assert.notEqual(await az(), old); assert.equal(await seed(), s);
     });
     await check('share and import round-trip as link, string and YAML', async () => {
@@ -249,7 +251,7 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
       await page.waitForFunction(() => (window as any).copied.length === 3);
       const copied = await page.evaluate(() => (window as any).copied as string[]);
       for (const c of copied) {
-        await click('#scales [data-scale=galaxy]');
+        await click('.type[data-scale=galaxy]');
         await tool('share', 2); await type('#import', c); await click('#import-load'); await page.waitForFunction(() => /^Loaded/.test(document.getElementById('toast')!.textContent!) && !document.getElementById('toast')!.hidden);
         assert.deepEqual(parseRecipe(await yaml()).recipe, parseRecipe(text).recipe);
       }
@@ -334,7 +336,7 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
 
   async files(page, check, { settled, saved, click, shot, tool }) {
     await check('PNG and GIF export', async () => {
-      await settled(); await click('.presets button'); await settled();
+      await tool('presets'); await click('.presets button'); await settled();
       await page.keyboard.down('Control'); await page.keyboard.press('s'); await page.keyboard.up('Control'); await saved(1); await settled();
       await page.keyboard.down('Control'); await page.keyboard.press('g'); await page.keyboard.up('Control'); await saved(2); await settled(); await click('#photo-done'); await settled();
       const files = await page.evaluate(async () => Promise.all((window as any).saved.map(async (s: any) => {
@@ -345,7 +347,7 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
     await check('phone and small laptop layouts fit', async () => {
       for (const [w, h] of [[390, 800], [1280, 720], [1024, 768]] as const) {
         await page.setViewport({ width: w, height: h }); await settled(); await tool('presets'); await settled(); await shot(`size-${w}`);
-        const out = await page.$$eval('#main, #photo, #info, #controls, #keypad', (l) => l.filter((e) => getComputedStyle(e).visibility === 'visible' && !(e as HTMLElement).inert).filter((e) => { const b = e.getBoundingClientRect(); return b.left < -1 || b.right > innerWidth + 1 || b.top < -1 || b.bottom > innerHeight + 1; }).map((e) => e.id));
+        const out = await page.$$eval('#main, #photo, .dock, .kindbar, #readout, #sign', (l) => l.filter((e) => getComputedStyle(e).visibility === 'visible' && !(e as HTMLElement).inert).filter((e) => { const b = e.getBoundingClientRect(); return b.left < -1 || b.right > innerWidth + 1 || b.top < -1 || b.bottom > innerHeight + 1; }).map((e) => e.id));
         assert.deepEqual(out, [], `${w}`); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await page.focus('#viewport'); await page.keyboard.press('c'); await settled(); await shot(`camera-${w}`);
         assert.ok(await page.evaluate(() => { const f = document.getElementById('frame')!.getBoundingClientRect(), d = document.getElementById('photo')!.getBoundingClientRect(); return f.top >= 0 && f.bottom <= d.top && f.left >= 0 && f.right <= innerWidth && d.left >= -1 && d.right <= innerWidth + 1; }), `camera ${w}`);
@@ -356,7 +358,7 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
   async extras(page, check, { settled, wait, saved, click, shot, tool, thing, yaml, type }) {
     const names = () => page.evaluate(() => (window as any).saved.map((f: any) => [f.name, f.blob.size]) as [string, number][]);
     await check('planet of the day opens, and its link brings it back', async () => {
-      await click('#panel-shut'); await settled(); await click('#open-presets'); await settled(); await click('.kinds .c'); await page.waitForSelector('.daily .pic'); await settled(); await shot('daily');
+      await click('#open-presets'); await settled(); await click('#main .kinds .c'); await page.waitForSelector('.daily .pic'); await settled(); await shot('daily');
       const name = await page.$eval('#day-name', (e) => e.textContent!);
       await click('#day-open'); await settled(); assert.ok((await yaml()).includes(name));
       const day = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
@@ -364,11 +366,10 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
       await page.evaluate((d) => { location.hash = `day=${d}`; }, day); await wait(600); await settled();
       assert.ok((await yaml()).includes(name));
     });
-    await check('moons travel around the planet, and the menus have a light for each layer', async () => {
+    await check('moons travel around the planet, and the list has a light for each layer', async () => {
       const lit = () => page.$eval('.led[data-layer=moon]', (e) => !e.classList.contains('off'));
       await thing('around'); if (!(await page.$eval('#sw-moon', (e) => e.getAttribute('aria-checked') === 'true'))) await click('#sw-moon'); assert.equal(await page.$eval('#p-animation-orbit', (e) => (e as HTMLInputElement).value), '0.25');
-      await click('#panel-back'); await settled(); assert.equal(await page.$$eval('.led', (l) => l.length), 3); assert.ok(await lit()); await click('#panel-back'); await settled(); assert.ok(await lit());
-      await thing('around'); await click('#sw-moon'); await click('#panel-back'); await settled(); assert.ok(!(await lit())); await thing('around'); await click('#sw-moon');
+      assert.ok(await page.$$eval('.led', (l) => l.length) >= 3); assert.ok(await lit()); await click('#sw-moon'); await settled(); assert.ok(!(await lit())); await click('#sw-moon'); await settled(); assert.ok(await lit());
     });
     await check('a copied link opens the same picture, and a link from a later version says so', async () => {
       const text = () => page.evaluate(() => JSON.parse(JSON.stringify(localStorage)) as Record<string, string>).then((o) => Object.values(o).find((v) => v.includes('seed:')) ?? '');
@@ -407,9 +408,9 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
     const names = () => page.evaluate(() => (window as any).saved.map((f: any) => [f.name, f.blob.size]) as [string, number][]);
     await check('the picture plays from the start', async () => {
       const at = () => page.$eval('#time', (e) => (e as HTMLInputElement).valueAsNumber);
-      await page.goto(`${url}?console`); await page.waitForFunction(() => (document.querySelector('#time') as HTMLInputElement | null)?.valueAsNumber! > 0.02, { timeout: 15_000 });
+      await page.goto(`${url}`); await page.waitForFunction(() => (document.querySelector('#time') as HTMLInputElement | null)?.valueAsNumber! > 0.02, { timeout: 15_000 });
       const a = await at(); await wait(400); assert.notEqual(await at(), a); await click('#play'); await settled(); const b = await at(); await wait(300); assert.equal(await at(), b, 'and stops when asked');
-      await page.goto(`${url}?still&console`); await settled(); assert.equal(await at(), 0);
+      await page.goto(`${url}?still`); await settled(); assert.equal(await at(), 0);
     });
     await check('the camera moves while playing, and the recipe does not', async () => {
       const before = await yaml(), grab = () => page.$eval('#canvas', (c) => (c as HTMLCanvasElement).toDataURL());
@@ -430,7 +431,7 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
       const hidden = () => page.$eval('#player', (e) => (e as HTMLElement).hidden), kept = (k: string) => page.evaluate((q) => localStorage.getItem(q), k);
       assert.ok(!(await hidden()), 'out from the start'); assert.equal(await page.$eval('#player .kinds [aria-pressed=true]', (e) => e.textContent), 'Arcade'); await click('#player .kinds button:nth-child(4)'); await wait(400); await shot('player');
       assert.equal(await kept('music-style'), 'beats'); assert.notEqual(await kept('music'), 'off');
-      const scene = () => page.$eval('#info input', (e) => (e as HTMLInputElement).value), song = () => page.$eval('#player .amber', (e) => e.textContent), was = [await scene(), await song()];
+      const scene = () => page.$eval('#seed', (e) => (e as HTMLInputElement).value), song = () => page.$eval('#player .amber', (e) => e.textContent), was = [await scene(), await song()];
       await click('#music-next'); await wait(400); assert.equal(await scene(), was[0], 'the picture stays'); assert.notEqual(await song(), was[1], 'another song');
       const quiet = () => page.evaluate(async () => { const m = await import('/src/music.ts' as string); return (m.levels(10) as number[]).every((v) => v === 0); });
       await page.waitForFunction(async () => ((await import('/src/music.ts' as string)).levels(10) as number[]).some((v) => v > 0), { timeout: 8000 });
@@ -465,27 +466,18 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
       assert.equal(await page.$eval('#deck', (e) => getComputedStyle(e).visibility), 'hidden', 'a click leaves it on'); await shot('maximize');
       await click('#restore'); await settled(); assert.equal(await page.$eval('#deck', (e) => getComputedStyle(e).visibility), 'visible'); assert.ok(await page.$eval('#restore', (e) => (e as HTMLElement).hidden));
     });
-    await check('small windows show every key, nothing overlaps, and the tablet fits', async () => {
-      for (const [width, height] of [[1130, 650], [1000, 700], [768, 1024], [390, 844], [320, 568], [844, 390]] as const) {
+    await check('every window size shows every key, and nothing overlaps', async () => {
+      for (const [width, height] of [[1920, 1080], [1440, 900], [1130, 650], [1000, 700], [768, 1024], [390, 844], [360, 640], [844, 390]] as const) {
         await page.setViewport({ width, height }); await settled(); await wait(350); await shot(`keys-${width}`);
         const bad = () => page.evaluate(() => {
-          const all = [...document.querySelectorAll<HTMLElement>('#deck button, #deck select, #timeline')].filter((e) => !e.closest('#scales') && e.getClientRects().length), box = all.map((e) => e.getBoundingClientRect()), out: string[] = [];
-          box.forEach((a, i) => { if (a.left < 0 || a.right > innerWidth || a.top < 0 || a.bottom > innerHeight) out.push(`${all[i]!.id} sticks out`); box.forEach((b, j) => { if (j > i && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 10) out.push(`${all[i]!.id} covers ${all[j]!.id}`); }); });
-          const names = [...document.querySelectorAll('#scales .t')].map((e) => e.getBoundingClientRect()).filter((b) => b.width); names.forEach((a, i) => names.forEach((b, j) => { if (j > i && a.top === b.top && a.left < b.right + 3 && b.left < a.right + 3) out.push(`scale names ${i} and ${j}`); }));
+          const all = [...document.querySelectorAll<HTMLElement>('#deck button, #deck select, #timeline, .ruler, .facts, #name, #sign .signkey, #player .plate, #main')].filter((e) => { const s = getComputedStyle(e); return e.getBoundingClientRect().width && s.visibility === 'visible'; }), box = all.map((e) => e.getBoundingClientRect()), name = (e: HTMLElement) => e.id || e.dataset.scale || e.className, out: string[] = [];
+          box.forEach((a, i) => { if (a.left < 0 || a.right > innerWidth + 1 || a.top < 0 || a.bottom > innerHeight + 1) out.push(`${name(all[i]!)} sticks out`); box.forEach((b, j) => { if (j > i && !all[i]!.contains(all[j]!) && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 3 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 3) out.push(`${name(all[i]!)} covers ${name(all[j]!)}`); }); });
           return out;
         });
-        assert.deepEqual(await bad(), [], `${width}`); assert.equal(await page.$$eval('#keypad button', (l) => l.filter((e) => e.getClientRects().length).length), width < 1000 ? 7 : 6);
-        await thing('body'); await shot(`tablet-${width}`); assert.deepEqual(await bad(), [], `${width}, with the tablet`);
-        const m = await page.evaluate(() => { const a = document.getElementById('main')!.getBoundingClientRect(), k = document.getElementById('info')!.getBoundingClientRect(); return [a.left >= 0 && a.right <= innerWidth && a.top >= 0, Math.abs(k.top - a.bottom - (innerHeight < 700 ? 0 : 51)) <= 3]; }); assert.deepEqual(m, [true, true], `${width}: in the window, and on its lift, or on the console where the window is low`);
-        await click('#panel-shut'); await settled();
+        assert.deepEqual(await bad(), [], `${width}`); assert.equal(await page.$$eval('.dock [data-tool], #open-photo', (l) => l.filter((e) => e.getClientRects().length).length), 7);
+        for (const id of ['body', 'presets', 'card', 'help']) { await thing(id); await shot(`${id}-${width}`); assert.deepEqual(await bad(), [], `${width}, with ${id}`); assert.ok(await page.$eval('.content', (e) => e.scrollWidth <= e.clientWidth + 1), `${id} is too wide at ${width}`); }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await click('#panel-shut'); await settled();
       }
-    });
-    await check('on a phone the console folds, and nothing sticks out', async () => {
-      await page.setViewport({ width: 390, height: 844 }); await page.keyboard.press('Escape'); await settled();
-      const tall = await page.$eval('#deck', (e) => (e as HTMLElement).offsetHeight); assert.ok(tall < 500, `${tall}`); await shot('phone');
-      await thing('body'); await shot('phone-open');
-      const r = await page.evaluate(() => ({ deck: innerHeight - document.getElementById('info')!.getBoundingClientRect().top, wide: document.documentElement.scrollWidth, main: document.getElementById('main')!.getBoundingClientRect().toJSON() }));
-      assert.ok(r.deck < 120, `${r.deck}`); assert.ok(r.wide <= 390); assert.ok(r.main.left >= 0 && r.main.right <= 390);
     });
   },
 };
@@ -504,7 +496,7 @@ await Promise.all(Object.entries(GROUPS).filter(([g]) => g.includes(filter)).map
       URL.createObjectURL = (b: Blob) => { w.last = b; return 'blob:x'; };
       HTMLAnchorElement.prototype.click = function () { w.saved.push({ name: this.download, blob: w.last }); };
     });
-    await page.goto(`${url}?still&console`);
+    await page.goto(`${url}?still`);
     const h = helpers(page);
     await h.settled();
     await run(page, async (name, fn) => {

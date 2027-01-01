@@ -21,15 +21,14 @@
 <link rel="preload" href="./fonts/dock7.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="/src/style.css">
 </head>
-<body>
+<body class="light">
 <h1 class="sr">Dithersky</h1>
 <div id="viewport" tabindex="0" role="application" aria-label="View of the scene. Press question mark for shortcuts.">
   <canvas id="canvas"></canvas>
   <div id="frame" tabindex="0" role="group" aria-label="Picture frame. Arrow keys move it, Shift and arrow keys resize it." hidden><div id="guides"></div></div>
 </div>
-<canvas id="rails" aria-hidden="true"></canvas>
 <section id="main" class="panel" aria-label="Settings"></section>
-<section id="deck" class="panel" aria-label="Console"></section>
+<section id="deck" class="panel" aria-label="Controls"></section>
 <section id="sign" class="sign" aria-label="Links, photo mode and music"></section>
 <section id="photo" class="panel" aria-label="Photo mode"></section>
 <p id="toast" role="status" hidden></p>

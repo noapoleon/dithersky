@@ -6,7 +6,6 @@ import { MAX_FRAMES, gifLength } from './recipe.ts';
 import { canVideo } from './video.ts';
 import { choice, h, key } from './dom.ts';
 import { knob, type KnobHost, type Widget } from './controls-ui.ts';
-import { skin } from './metal.ts';
 
 export interface PhotoHost extends KnobHost {
   view(): View;
@@ -61,39 +60,39 @@ export class Photo {
   private pixel(): number { return this.host.recipe().values.style!.pixel as number; }
 
   private buildBar(root: HTMLElement): void {
-    const num = (label: string, side: 'w' | 'h'): HTMLInputElement => skin(h('input', { type: 'number', class: 'num', min: 64, max: 4096, step: 1, 'aria-label': label, 'data-tip': 'Exact size in pixels, 64 to 4096', change: (e) => {
+    const num = (label: string, side: 'w' | 'h'): HTMLInputElement => h('input', { type: 'number', class: 'num', min: 64, max: 4096, step: 1, 'aria-label': label, 'data-tip': 'Exact size in pixels, 64 to 4096', change: (e) => {
       const v = (e.target as HTMLInputElement).valueAsNumber, c = this.canvas();
       if (!(v > 0)) { this.refresh(); return; }
       const n = Math.min(4096, Math.max(64, v));
       if (side === 'w') this.output(n, this.ratio ? n / this.ratio : c.height); else this.output(this.ratio ? n * this.ratio : c.width, n);
-    } }), 'screen');
+    } });
     this.w = num('Width in pixels', 'w'); this.h = num('Height in pixels', 'h');
     this.aspect = choice('Aspect ratio', [['free', 'Free', 'Drag any shape'], ...ASPECTS.map(([n]) => [n, n, `Lock the frame to ${n}`] as const)], (v) => { const a = ASPECTS.find((q) => q[0] === v)?.[1]; this.setRatio(a ? (this.tall ? 1 / a : a) : null); });
-    this.custom = skin(h('input', { type: 'text', class: 'num', placeholder: '7:5', 'aria-label': 'Custom aspect ratio', 'data-tip': 'Your own ratio, such as 7:5 or 1.85', change: () => {
+    this.custom = h('input', { type: 'text', class: 'num', placeholder: '7:5', 'aria-label': 'Custom aspect ratio', 'data-tip': 'Your own ratio, such as 7:5 or 1.85', change: () => {
       const v = parseRatio(this.custom.value);
       if (v) this.setRatio(v); else this.refresh();
-    } }), 'screen');
-    this.size = skin(h('select', { id: 'photo-size', 'aria-label': 'Picture size', 'data-tip': 'An exact size. Cropping keeps it', change: () => {
+    } });
+    this.size = h('select', { id: 'photo-size', 'aria-label': 'Picture size', 'data-tip': 'An exact size. Cropping keeps it', change: () => {
       const s = this.size.value === '' ? undefined : this.sizes[Number(this.size.value)];
       if (s) { this.ratio = s[1] / s[2]; this.output(s[1], s[2]); } else { this.fixed = null; this.refresh(); }
-    } }, h('option', { value: '' }, 'Size follows the crop'), ...this.sizes.map(([n, w, hh], i) => h('option', { value: i }, `${n}, ${w} × ${hh}`)), h('option', { value: 'own', hidden: true }, 'Exact size')), 'drop');
+    } }, h('option', { value: '' }, 'Size follows the crop'), ...this.sizes.map(([n, w, hh], i) => h('option', { value: i }, `${n}, ${w} × ${hh}`)), h('option', { value: 'own', hidden: true }, 'Exact size'));
     const guides = choice<Guide>('Guides', [['off', 'None'], ['thirds', 'Thirds'], ['cross', 'Centre'], ['grid', 'Grid']], (v) => { this.frame.dataset.guide = v; guides.show(v); });
     const drags = choice<'frame' | 'scene'>('Dragging moves', [['frame', 'Frame', 'Dragging moves the frame. Wheel resizes it'], ['scene', 'Scene', 'Dragging turns the scene. Wheel zooms']], (v) => { this.drags = v; this.frame.dataset.drags = v; drags.show(v); });
     guides.show('thirds'); drags.show('frame'); this.frame.dataset.guide = 'thirds'; this.frame.dataset.drags = 'frame';
     this.roll = knob(this.host, 'camera', 'roll');
     this.info = h('p', { id: 'photo-info' });
     this.formats = choice<Format>('Save as', FORMATS, (v) => this.choose(v)); this.formats.el.id = 'photo-formats';
-    this.button = key('Save PNG', () => this.host.save(this.format), { skin: 'main', icon: 'save', id: 'photo-save', job: 'png', tip: 'Save what is in the frame' });
+    this.button = key('Save PNG', () => this.host.save(this.format), { icon: 'save', id: 'photo-save', job: 'png', tip: 'Save what is in the frame' });
     const frames = choice('Frames in one loop', ['8', '16', '32', '64'].map((n) => [n, n] as const), (v) => { this.sheet.frames = Number(v); frames.show(v); this.refresh(); }), back = choice('Background', [['clear', 'Clear'], ['space', 'Space']], (v) => { this.sheet.clear = v === 'clear'; back.show(v); });
     frames.show('16'); back.show('clear');
-    this.framing = h('div', { class: 'group', 'data-metal': 'plate' }, h('span', { class: 'label' }, 'Guides'), guides.el, h('span', { class: 'label' }, 'Drag'), drags.el, this.roll.el);
-    this.sprites = h('div', { class: 'group', 'data-metal': 'plate', hidden: true }, h('span', { class: 'label' }, 'Frames'), frames.el, h('span', { class: 'label' }, 'Background'), back.el);
+    this.framing = h('div', { class: 'group' }, h('span', { class: 'label' }, 'Guides'), guides.el, h('span', { class: 'label' }, 'Drag'), drags.el, this.roll.el);
+    this.sprites = h('div', { class: 'group', hidden: true }, h('span', { class: 'label' }, 'Frames'), frames.el, h('span', { class: 'label' }, 'Background'), back.el);
     root.append(
       h('div', { class: 'bar' },
-        h('div', { class: 'group', 'data-metal': 'plate' }, this.aspect.el, this.custom, key('', () => this.flip(), { icon: 'flip', id: 'photo-flip', tip: 'Turn the frame: landscape or portrait' })),
-        h('div', { class: 'group', 'data-metal': 'plate' }, this.size, h('span', { class: 'by' }, this.w, '×', this.h), key('', () => this.center(), { icon: 'center', id: 'photo-center', tip: 'Centre the frame and reset the crop' })),
+        h('div', { class: 'group' }, this.aspect.el, this.custom, key('', () => this.flip(), { icon: 'flip', id: 'photo-flip', tip: 'Turn the frame: landscape or portrait' })),
+        h('div', { class: 'group' }, this.size, h('span', { class: 'by' }, this.w, '×', this.h), key('', () => this.center(), { icon: 'center', id: 'photo-center', tip: 'Centre the frame and reset the crop' })),
         this.framing, this.sprites),
-      h('div', { class: 'bar end', 'data-metal': 'plate' }, skin(this.info, 'screen'),
+      h('div', { class: 'bar end' }, this.info,
         this.formats.el, h('div', { class: 'go' }, this.button, key('Done', () => this.host.close(), { id: 'photo-done', tip: 'Back to the panels' }))));
     this.choose('png');
   }

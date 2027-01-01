@@ -1,8 +1,9 @@
-/* The interface made of light, see light.ts. Art pixels are 3px, and nothing here is solid: only lines, letters and smoked glass */
+/* The interface, see light.ts. Art pixels are 3px, and nothing here is solid: only lines, letters and smoked glass.
+   style.css has the basics and what is on the pane. The rules here come on top of it, with `.light` on the body */
 body.light { --o: #ff9a45; --hi: #ffb66b; --text: #ffd9ae; --white: #fff0dc; --dim: #d98b4c; --off: #8d5427; --faint: #3a2415; --tap: 30px; --smoke: rgb(12 7 5 / .8); --glow: 0 0 9px rgb(255 138 46 / .45);
   --lines: repeating-linear-gradient(180deg, rgb(0 0 0 / .3) 0 3px, transparent 3px 6px);
   --frame: linear-gradient(var(--o) 0 0) 0 0 / 24px 3px no-repeat, linear-gradient(var(--o) 0 0) 0 0 / 3px 24px no-repeat, linear-gradient(var(--o) 0 0) 100% 0 / 24px 3px no-repeat, linear-gradient(var(--o) 0 0) 100% 0 / 3px 24px no-repeat, linear-gradient(var(--o) 0 0) 0 100% / 24px 3px no-repeat, linear-gradient(var(--o) 0 0) 0 100% / 3px 24px no-repeat, linear-gradient(var(--o) 0 0) 100% 100% / 24px 3px no-repeat, linear-gradient(var(--o) 0 0) 100% 100% / 3px 24px no-repeat; color: var(--text); }
-.light :is(.metal, .bloom, .rods) { display: none; } .light :is(.panel, .sign) { text-shadow: var(--glow); }
+.light :is(.panel, .sign) { text-shadow: var(--glow); }
 .light .icon { filter: drop-shadow(0 0 4px rgb(255 138 46 / .5)); } .light :focus-visible { outline: 3px solid var(--hi); outline-offset: 0; }
 
 /* The whole window: shade at the top and bottom, scan lines and a vignette. They go away with the panels, so the bare picture stays clean */
@@ -29,7 +30,7 @@ body.light { --o: #ff9a45; --hi: #ffb66b; --text: #ffd9ae; --white: #fff0dc; --d
 
 /* Top left: what this place is, or what you point at */
 .light #readout { position: absolute; left: 36px; top: 33px; width: min(270px, calc(50vw - 315px)); height: auto; padding: 0; overflow: visible; background: none; } .light #readout::before { display: none; }
-.light #name, .light #name.long { height: 21px; } .light #name b { font: inherit; margin: 0; color: var(--hi); } .light .seedline { height: 21px; margin: 0; } .light #glyph { display: none; } .light input#seed { color: var(--hi); text-shadow: inherit; height: 21px; padding: 0; border: 0; } .light #status { max-height: 84px; white-space: normal; }
+.light #name, .light #name.long { height: 21px; } .light #name b { font: inherit; margin: 0; color: var(--hi); } .light .seedline { height: 21px; margin: 0; }  .light input#seed { color: var(--hi); text-shadow: inherit; height: 21px; padding: 0; border: 0; } .light #status { max-height: 84px; white-space: normal; }
 .facts { position: absolute; left: 30px; bottom: 132px; padding: 3px 6px 6px; background: rgb(7 5 7 / .72); white-space: nowrap; } .facts b { color: var(--hi); }
 
 /* Top middle: the types of place. The lit block can be dragged along the line */
@@ -56,10 +57,10 @@ body.light { --o: #ff9a45; --hi: #ffb66b; --text: #ffd9ae; --white: #fff0dc; --d
 
 /* The pane with the settings. It opens from a line of light */
 .light #main { padding: 0; z-index: 1; } .light #main .crt { background: var(--frame), radial-gradient(ellipse at 50% 45%, rgb(32 17 9 / .9), rgb(10 6 4 / .94) 75%); } .light .crt::after { clip-path: none; }
-.light .title { padding: 9px 12px 0 21px; align-items: center; } .tabs { display: flex; flex-wrap: wrap; } .light .heads .k { width: 36px; height: 36px; border: 3px solid var(--off); }
+.light .title { padding: 9px 12px 0 21px; align-items: center; } .tabs { display: flex; flex-wrap: wrap; }
 .light .plate.sides { display: grid; grid-template: 54px minmax(0, 1fr) / 159px minmax(0, 1fr); } .sides > .title { grid-column: 1 / -1; } .nav { display: grid; align-content: start; overflow: hidden auto; scrollbar-width: none; padding: 0 0 12px 12px; }
 .nav .tile { height: 36px; border: 0; flex-direction: row; justify-content: flex-start; gap: 9px; padding: 0 0 0 9px; } .nav .tile .icon { flex: none; width: 33px !important; } .nav .tile[aria-current=true] { background: var(--o); color: #1a0d04; text-shadow: none; } .nav .tile[aria-current=true] > span { color: inherit; } .nav .tile[aria-current=true] .icon { filter: none; } .nav .leds { top: 9px; right: 9px; grid-auto-flow: column; } .nav .tile[aria-current=true] .led { background: #1a0d04; } .nav .tile[aria-current=true] .led.off { background: none; border-color: #1a0d04; }
-@media (min-width: 1200px) { .light .content .part { display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; } .light .part > :is(.pick, .colours, .palette, .toggle2, .label) { grid-column: 1 / -1; } .light .part .knob:not(.pick) { grid-template-columns: 117px minmax(0, 1fr) 51px; } }
+@media (min-width: 1200px) { .light .content .part { display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; } .light .part > :is(.pick, .colours, .palette, .toggle2, .label) { grid-column: 1 / -1; } .light .part .knob:not(.pick) { grid-template-columns: 138px minmax(0, 1fr) 51px; } }
 @media (min-width: 1000px) {
   .light .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } .light .tile { height: 84px; } .light .nav .tile { height: 36px; } .light .presets { grid-template-columns: repeat(6, 1fr); } .light .sets { grid-template-columns: repeat(3, 1fr); }
   .light .content:has(> .card) { display: grid; grid-template-columns: 480px minmax(0, 1fr); align-content: start; gap: 15px; } .light .content:has(> .card) .tiles { grid-template-columns: 1fr 1fr; align-content: start; } }
@@ -84,7 +85,7 @@ body.light { --o: #ff9a45; --hi: #ffb66b; --text: #ffd9ae; --white: #fff0dc; --d
   .light .title { padding: 6px 9px 0 15px; } .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .light .plate.sides { display: flex; } .nav { flex: none; display: flex; overflow: auto hidden; padding: 0 12px; } .light .nav .tile { flex: none; height: 42px; padding: 0 12px 0 6px; } .nav .leds { display: none; }
 }
-@media (max-width: 639px) { .types { display: none; } .light #deck #scale-menu { display: block; width: 100%; height: 42px; } .kindbar { top: auto; bottom: 123px; left: 12px; right: 12px; width: auto; margin: 0; } .open .kindbar { display: none; } .light .heads .k { width: 42px; height: 42px; }
+@media (max-width: 639px) { .types { display: none; } .light #deck #scale-menu { display: block; width: 100%; height: 42px; } .kindbar { top: auto; bottom: 123px; left: 12px; right: 12px; width: auto; margin: 0; } .open .kindbar { display: none; }
   .light #deck::before { background-size: 12px 126px, 12px 234px, auto; } .light .keys3 .padkey { height: 54px; } .light .keys3 .padkey span, .light .sides h2 { display: none; } .light #photo { bottom: 0; } .light #photo .group .knob .meter { grid-column: 1; } }
 @media (max-width: 999px) and (max-height: 559px) { .dock { grid-template-columns: auto minmax(0, 1fr) auto; gap: 9px; } .time { grid-column: auto; order: 0; } .open .time { display: flex; visibility: hidden; } .light .keys3 .padkey { flex: none; width: 48px; height: 48px; } .light .keys3 .padkey span { display: none; } .short.open > :is(#readout, .kindbar) { visibility: hidden; } .kindbar { top: 12px; bottom: auto; left: 50%; } .light #readout { width: calc(50vw - 300px); } .light #deck::before { background-size: 12px 96px, 12px 96px, auto; } .light .types { display: block; } .light #deck #scale-menu { display: none !important; } }
 @media (max-width: 819px) and (max-height: 559px) { .light .types { display: none; } .light #deck #scale-menu { display: block !important; width: 180px; } .kindbar { left: auto; right: 72px; width: 180px; margin: 0; } .light #readout { width: 270px; } }
