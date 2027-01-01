@@ -407,9 +407,9 @@ const GROUPS: Record<string, (page: Page, check: Check, h: H) => Promise<void>> 
     const names = () => page.evaluate(() => (window as any).saved.map((f: any) => [f.name, f.blob.size]) as [string, number][]);
     await check('the picture plays from the start', async () => {
       const at = () => page.$eval('#time', (e) => (e as HTMLInputElement).valueAsNumber);
-      await page.goto(url); await page.waitForFunction(() => (document.querySelector('#time') as HTMLInputElement | null)?.valueAsNumber! > 0.02, { timeout: 15_000 });
+      await page.goto(`${url}?console`); await page.waitForFunction(() => (document.querySelector('#time') as HTMLInputElement | null)?.valueAsNumber! > 0.02, { timeout: 15_000 });
       const a = await at(); await wait(400); assert.notEqual(await at(), a); await click('#play'); await settled(); const b = await at(); await wait(300); assert.equal(await at(), b, 'and stops when asked');
-      await page.goto(`${url}?still`); await settled(); assert.equal(await at(), 0);
+      await page.goto(`${url}?still&console`); await settled(); assert.equal(await at(), 0);
     });
     await check('the camera moves while playing, and the recipe does not', async () => {
       const before = await yaml(), grab = () => page.$eval('#canvas', (c) => (c as HTMLCanvasElement).toDataURL());
@@ -504,7 +504,7 @@ await Promise.all(Object.entries(GROUPS).filter(([g]) => g.includes(filter)).map
       URL.createObjectURL = (b: Blob) => { w.last = b; return 'blob:x'; };
       HTMLAnchorElement.prototype.click = function () { w.saved.push({ name: this.download, blob: w.last }); };
     });
-    await page.goto(`${url}?still`);
+    await page.goto(`${url}?still&console`);
     const h = helpers(page);
     await h.settled();
     await run(page, async (name, fn) => {

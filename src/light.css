@@ -1,0 +1,90 @@
+/* The interface made of light, see light.ts. Art pixels are 3px, and nothing here is solid: only lines, letters and smoked glass */
+body.light { --o: #ff9a45; --hi: #ffb66b; --text: #ffd9ae; --white: #fff0dc; --dim: #d98b4c; --off: #8d5427; --faint: #3a2415; --tap: 30px; --smoke: rgb(12 7 5 / .8); --glow: 0 0 9px rgb(255 138 46 / .45);
+  --lines: repeating-linear-gradient(180deg, rgb(0 0 0 / .3) 0 3px, transparent 3px 6px);
+  --frame: linear-gradient(var(--o) 0 0) 0 0 / 24px 3px no-repeat, linear-gradient(var(--o) 0 0) 0 0 / 3px 24px no-repeat, linear-gradient(var(--o) 0 0) 100% 0 / 24px 3px no-repeat, linear-gradient(var(--o) 0 0) 100% 0 / 3px 24px no-repeat, linear-gradient(var(--o) 0 0) 0 100% / 24px 3px no-repeat, linear-gradient(var(--o) 0 0) 0 100% / 3px 24px no-repeat, linear-gradient(var(--o) 0 0) 100% 100% / 24px 3px no-repeat, linear-gradient(var(--o) 0 0) 100% 100% / 3px 24px no-repeat; color: var(--text); }
+.light :is(.metal, .bloom, .rods) { display: none; } .light :is(.panel, .sign) { text-shadow: var(--glow); }
+.light .icon { filter: drop-shadow(0 0 4px rgb(255 138 46 / .5)); } .light :focus-visible { outline: 3px solid var(--hi); outline-offset: 0; }
+
+/* The whole window: shade at the top and bottom, scan lines and a vignette. They go away with the panels, so the bare picture stays clean */
+.light #deck { inset: 0; width: auto; height: auto; }
+.light #deck::before, .light #deck::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+.light #deck::before { z-index: -1; image-rendering: pixelated; background: var(--shade-top) 0 0 / 12px 138px repeat-x, var(--shade-bottom) 0 100% / 12px 156px repeat-x, radial-gradient(ellipse, transparent 55%, rgb(0 0 0 / .5)); }
+.light #deck::after { z-index: 9; background: repeating-linear-gradient(180deg, rgb(0 0 0 / .18) 0 3px, transparent 3px 6px); }
+.corners { position: absolute; inset: 18px; background: var(--frame); background-size: 48px 3px, 3px 48px, 48px 3px, 3px 48px, 48px 3px, 3px 48px, 48px 3px, 3px 48px; pointer-events: none !important; opacity: .7; }
+
+/* Keys: an icon and a name. What is on turns into a lit block */
+.light .k { min-width: 0; height: 36px; padding: 0 12px 3px; border: 0; background: none; color: var(--hi); text-shadow: inherit; cursor: pointer; touch-action: manipulation; } .light .k:not(:has(span)) { padding: 0; }
+.light .k > span { top: 0 !important; margin: 0; }
+.light .k:hover:not(:disabled) { color: var(--white); background: rgb(255 138 46 / .16); }
+.light .k:is([aria-pressed=true], :active):not(:disabled) { background: var(--o); color: #1a0d04; text-shadow: none; } .light .k:is([aria-pressed=true], :active) .icon { filter: none; }
+.light .k:disabled { color: var(--off); opacity: .6; cursor: default; } .light .k:disabled .icon { filter: none; }
+.dock { position: absolute; left: 30px; right: 30px; bottom: 30px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 24px; }
+.keys3 { display: flex; } .light .keys3 .padkey { width: 81px; height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 3px 0 3px; } .keys3 .padkey span { color: var(--text); } .keys3 .padkey:is([aria-pressed=true], :active) span { color: inherit; }
+.time { display: flex; align-items: center; justify-content: center; gap: 9px; min-width: 0; } .light .time .k { flex: none; width: 36px; height: 48px; }
+
+/* The timeline: a row of marks, longer every ten, and a bright needle */
+.light #timeline { height: 48px; flex: none; --m: 0 9px, transparent 9px 12px; --ten: 0 9px, transparent 9px 120px; background: repeating-linear-gradient(90deg, #6b4020 var(--m)) 3px 18px / calc(100% - 6px) 12px no-repeat, repeating-linear-gradient(90deg, #6b4020 var(--ten)) 3px 18px / calc(100% - 6px) 21px no-repeat; }
+.light #timeline .lit { background: repeating-linear-gradient(90deg, var(--o) var(--m)) 3px 18px / calc(100% - 6px) 12px no-repeat, repeating-linear-gradient(90deg, var(--o) var(--ten)) 3px 18px / calc(100% - 6px) 21px no-repeat; }
+.light #timeline::after { content: ""; position: absolute; left: var(--at, 3px); top: 9px; width: 6px; height: 33px; background: var(--white); box-shadow: 0 0 12px rgb(255 138 46 / .8); pointer-events: none; } .light #timeline:has(:focus-visible) { outline-color: var(--hi); }
+
+/* Top left: what this place is, or what you point at */
+.light #readout { position: absolute; left: 36px; top: 33px; width: min(270px, calc(50vw - 315px)); height: auto; padding: 0; overflow: visible; background: none; } .light #readout::before { display: none; }
+.light #name, .light #name.long { height: 21px; } .light #name b { font: inherit; margin: 0; color: var(--hi); } .light .seedline { height: 21px; margin: 0; } .light #glyph { display: none; } .light input#seed { color: var(--hi); text-shadow: inherit; height: 21px; padding: 0; border: 0; } .light #status { max-height: 84px; white-space: normal; }
+.facts { position: absolute; left: 30px; bottom: 132px; padding: 3px 6px 6px; background: rgb(7 5 7 / .72); white-space: nowrap; } .facts b { color: var(--hi); }
+
+/* Top middle: the types of place. The lit block can be dragged along the line */
+.kindbar { position: absolute; top: 24px; left: 50%; width: 546px; margin-left: -273px; } .types { position: relative; height: 51px; --n: 0; background: linear-gradient(var(--o) 0 0) calc(var(--n) * 42px) 48px / 42px 3px no-repeat, linear-gradient(var(--off) 0 0) 0 48px / 100% 3px no-repeat; }
+.types .type { position: absolute; top: 0; width: 42px; height: 45px; padding: 0; border: 0; background: none; color: var(--hi); cursor: pointer; display: grid; place-content: center; } .types .type:hover { color: var(--white); background: rgb(255 138 46 / .16); } .types .type[aria-pressed=true] { background: var(--o); color: #1a0d04; } .types .type[aria-pressed=true] .icon { filter: none; }
+.types .dial-range { left: 0; top: 0; width: 100%; height: 45px; pointer-events: none; } .types .dial-range::-moz-range-thumb { width: 42px; height: 45px; background: none; pointer-events: auto; cursor: ew-resize; } .types .dial-range::-webkit-slider-thumb { width: 42px; height: 45px; background: none; pointer-events: auto; cursor: ew-resize; }
+.typename { position: absolute; top: 57px; transform: translateX(-50%); padding: 0 9px 3px; background: var(--o); color: #1a0d04; text-shadow: none; white-space: nowrap; pointer-events: none; }
+
+/* The rulers at the sides */
+.ruler { position: absolute; width: 60px; --v: .5; } .ruler.left { left: 18px; } .ruler.right { right: 18px; } .ruler::before { content: ""; position: absolute; inset: -6px auto -6px -6px; width: 30px; background: rgb(7 5 7 / .5); } .ruler.right::before { left: auto; right: -6px; }
+.ruler .ticks { position: absolute; inset: 0; --c: #a8652f; } .ruler .ticks::before, .ruler .ticks::after { content: ""; position: absolute; top: 0; height: 100%; } .ruler .ticks::before { width: 9px; background: repeating-linear-gradient(180deg, var(--c) 0 3px, transparent 3px 12px); } .ruler .ticks::after { width: 18px; background: repeating-linear-gradient(180deg, var(--c) 0 3px, transparent 3px 60px); } .right .ticks::before, .right .ticks::after { right: 0; }
+.ruler:hover .ticks, .ruler:focus-within .ticks { --c: var(--o); }
+.mark { position: absolute; top: round(calc((100% - 3px) * var(--v)), 3px); height: 3px; display: flex; align-items: center; gap: 6px; white-space: nowrap; pointer-events: none; } .mark > * { background: rgb(7 5 7 / .72); padding-bottom: 3px; } .mark b { color: var(--hi); } .mark::before { content: ""; width: 30px; height: 3px; background: var(--white); box-shadow: var(--glow); } .right .mark { right: 0; } .right .mark::before { order: 9; }
+.ruler input { position: absolute; inset: -3px 0; width: 100%; height: calc(100% + 6px); margin: 0; writing-mode: vertical-lr; direction: rtl; opacity: 0; cursor: ns-resize; } .ruler:has(:focus-visible) { outline: 3px solid var(--hi); outline-offset: 6px; }
+.flat .ruler { display: none; } .full .facts { display: none; } .full .mark > * { display: none; }
+
+/* Top right: links and music */
+.light #sign { right: 30px; top: 24px; } .light .sign .plate { background: none; padding: 0; } .light #links { width: auto; } .light .sign .set .signkey, .light .sign .set .signkey:is(:active, [aria-pressed=true]) { width: 48px; height: 45px; padding: 0; } .light .sign .set { gap: 6px; } .light .set .k + .k, .light .joined .k + .k { margin-left: 0; }
+.light #sign #player .plate { width: 285px; margin-top: 12px; padding: 15px 18px 15px; gap: 9px; flex-flow: column; background: var(--lines), var(--frame), var(--smoke); }
+.light .tune { height: auto; min-height: 21px; padding: 0; background: none; display: flex; justify-content: space-between; align-items: center; } .light .tune::after { display: none; } .light .tune canvas { display: block; width: 120px; height: 30px; }
+.light #player .row { width: 100%; align-items: center; } .light #player .row:first-child { flex: none; } .light #player .set .k { width: 36px; height: 36px; } .light #player .meter { flex: 1; min-width: 0; }
+.light #player .kinds { grid-template-columns: repeat(3, 1fr); padding: 0; margin: 0 -6px; width: auto; align-self: stretch; } .light #player .kinds .k { height: 27px; margin: 0; padding: 0 6px 3px; color: var(--dim); } .light #player .kinds .k[aria-pressed=true] { color: #1a0d04; }
+.tight #player { display: none; }
+
+/* The pane with the settings. It opens from a line of light */
+.light #main { padding: 0; z-index: 1; } .light #main .crt { background: var(--frame), radial-gradient(ellipse at 50% 45%, rgb(32 17 9 / .9), rgb(10 6 4 / .94) 75%); } .light .crt::after { clip-path: none; }
+.light .title { padding: 9px 12px 0 21px; align-items: center; } .tabs { display: flex; flex-wrap: wrap; } .light .heads .k { width: 36px; height: 36px; border: 3px solid var(--off); }
+.light .plate.sides { display: grid; grid-template: 54px minmax(0, 1fr) / 159px minmax(0, 1fr); } .sides > .title { grid-column: 1 / -1; } .nav { display: grid; align-content: start; overflow: hidden auto; scrollbar-width: none; padding: 0 0 12px 12px; }
+.nav .tile { height: 36px; border: 0; flex-direction: row; justify-content: flex-start; gap: 9px; padding: 0 0 0 9px; } .nav .tile .icon { flex: none; width: 33px !important; } .nav .tile[aria-current=true] { background: var(--o); color: #1a0d04; text-shadow: none; } .nav .tile[aria-current=true] > span { color: inherit; } .nav .tile[aria-current=true] .icon { filter: none; } .nav .leds { top: 9px; right: 9px; grid-auto-flow: column; } .nav .tile[aria-current=true] .led { background: #1a0d04; } .nav .tile[aria-current=true] .led.off { background: none; border-color: #1a0d04; }
+@media (min-width: 1200px) { .light .content .part { display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; } .light .part > :is(.pick, .colours, .palette, .toggle2, .label) { grid-column: 1 / -1; } .light .part .knob:not(.pick) { grid-template-columns: 117px minmax(0, 1fr) 51px; } }
+@media (min-width: 1000px) {
+  .light .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } .light .tile { height: 84px; } .light .nav .tile { height: 36px; } .light .presets { grid-template-columns: repeat(6, 1fr); } .light .sets { grid-template-columns: repeat(3, 1fr); }
+  .light .content:has(> .card) { display: grid; grid-template-columns: 480px minmax(0, 1fr); align-content: start; gap: 15px; } .light .content:has(> .card) .tiles { grid-template-columns: 1fr 1fr; align-content: start; } }
+
+/* Photo mode, messages and the way back */
+.light #photo { bottom: 12px; padding: 12px; background: var(--lines), var(--frame), var(--smoke); } .light #photo .bar > .group { padding: 3px 9px; min-height: 42px; } .light #photo .end { padding: 3px 9px; } .light #photo-info { background: none; padding: 6px 0; min-width: 240px; } .light #photo-info::after { display: none; }
+.light #photo .k { height: 36px; } .light #photo :is(#photo-flip, #photo-center) { width: 42px; } .light #photo .joined .k { padding: 0 9px 3px; } .light #photo .label, .light #photo .knob > label { color: var(--dim); } .light #photo-formats { justify-content: space-between; } .light #photo .group .knob .meter { grid-column: 2; grid-row: 1; }
+.light #photo-save:not(:disabled) { background: var(--o); color: #1a0d04; text-shadow: none; } .light #photo-save .icon { filter: none; } .light #photo-save:hover:not(:disabled) { background: var(--hi); color: #1a0d04; } .light #photo-done { border: 3px solid var(--off); }
+.light input.num { border-bottom: 3px solid var(--off); background: none; color: var(--hi); text-shadow: inherit; } .light :is(.crt, .seedline) input.num { border: 0; } .light input.num:is(:hover, :focus) { border-color: var(--o); color: var(--white); }
+.light select { height: 36px; border: 3px solid var(--off); color: var(--text); text-shadow: inherit; background: linear-gradient(var(--o) 0 0) right 12px top 12px / 15px 3px no-repeat, linear-gradient(var(--o) 0 0) right 15px top 15px / 9px 3px no-repeat, linear-gradient(var(--o) 0 0) right 18px top 18px / 3px 3px no-repeat, var(--smoke); } .light select:hover { border-color: var(--o); } .light select option { background: #1a0e07; }
+.light #toast { top: 141px; background: var(--frame), var(--smoke); box-shadow: none; text-shadow: var(--glow); } .light #toast.error { color: #ff8d80; } .light #restore { right: 30px; top: 24px; width: 48px; height: 45px; background: rgb(7 5 7 / .5); }
+.light .k { transition: none; }
+
+/* Smaller windows: the types go under the name, and the keys under the timeline */
+.light #deck #scale-menu { display: none; }
+@media (max-width: 999px) {
+  .corners { inset: 6px; } .light #readout { left: 18px; top: 15px; width: min(270px, calc(100vw - 96px)); } .facts { display: none; } .light #sign { right: 15px; top: 12px; align-items: flex-end; } .light #menu { width: auto; } .light #sign.open > #links .plate { background: var(--smoke); } .light #sign #player .plate { width: min(285px, calc(100vw - 30px)); margin-top: 6px; }
+  .kindbar { top: 84px; } .light #deck::before { background-size: 12px 186px, 12px 210px, auto; }
+  .light #toast { top: 156px; }
+  .dock { left: 12px; right: 12px; bottom: 12px; gap: 3px 0; grid-template-columns: 3fr 4fr; } .time { grid-column: 1 / -1; order: -1; } .light .keys3 .padkey { flex: 1 1 0; width: 0; height: 66px; }
+  .open .time { display: none; }
+  .light .title { padding: 6px 9px 0 15px; } .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .light .plate.sides { display: flex; } .nav { flex: none; display: flex; overflow: auto hidden; padding: 0 12px; } .light .nav .tile { flex: none; height: 42px; padding: 0 12px 0 6px; } .nav .leds { display: none; }
+}
+@media (max-width: 639px) { .types { display: none; } .light #deck #scale-menu { display: block; width: 100%; height: 42px; } .kindbar { top: auto; bottom: 123px; left: 12px; right: 12px; width: auto; margin: 0; } .open .kindbar { display: none; } .light .heads .k { width: 42px; height: 42px; }
+  .light #deck::before { background-size: 12px 126px, 12px 234px, auto; } .light .keys3 .padkey { height: 54px; } .light .keys3 .padkey span, .light .sides h2 { display: none; } .light #photo { bottom: 0; } .light #photo .group .knob .meter { grid-column: 1; } }
+@media (max-width: 999px) and (max-height: 559px) { .dock { grid-template-columns: auto minmax(0, 1fr) auto; gap: 9px; } .time { grid-column: auto; order: 0; } .open .time { display: flex; visibility: hidden; } .light .keys3 .padkey { flex: none; width: 48px; height: 48px; } .light .keys3 .padkey span { display: none; } .short.open > :is(#readout, .kindbar) { visibility: hidden; } .kindbar { top: 12px; bottom: auto; left: 50%; } .light #readout { width: calc(50vw - 300px); } .light #deck::before { background-size: 12px 96px, 12px 96px, auto; } .light .types { display: block; } .light #deck #scale-menu { display: none !important; } }
+@media (max-width: 819px) and (max-height: 559px) { .light .types { display: none; } .light #deck #scale-menu { display: block !important; width: 180px; } .kindbar { left: auto; right: 72px; width: 180px; margin: 0; } .light #readout { width: 270px; } }

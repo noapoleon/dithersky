@@ -3,6 +3,7 @@
 // It has one size, whatever page it shows.
 import { ART, SKIRT, consoleMetal, liftParts, paintTo, tabletParts, type Box2, type LiftParts } from './metal.ts';
 import { Cable } from './cable.ts';
+import { LIGHT } from './mode.ts';
 import { glow } from './glow.ts';
 import { h } from './dom.ts';
 
@@ -75,6 +76,7 @@ export class Cabin {
   private slide(p: Panel): void {
     p.el.style.visibility = p.k > 0 ? 'visible' : 'hidden';
     if (!p.k) return;
+    if (LIGHT) { p.el.style.opacity = p.k < 1 ? String(Math.ceil(ease(p.k) * 4) / 5) : ''; return; } // light only fades
     const w = Math.round(p.el.offsetWidth / ART), hh = Math.round(p.el.offsetHeight / ART), dy = Math.round((1 - ease(p.k)) * hh), m = this.metal.get(p.id)!;
     p.el.style.transform = dy ? `translateY(${dy * ART}px)` : '';
     const o = p.el.getBoundingClientRect(), boxes: Box2[] = [...p.el.querySelectorAll<HTMLElement>('[data-metal]')].map((e) => { const r = e.getBoundingClientRect(); return { kind: e.dataset.metal!, x: Math.round((r.left - o.left) / ART), y: Math.round((r.top - o.top) / ART), w: Math.round(r.width / ART), h: Math.round(r.height / ART) }; }).filter((q) => q.w > 4 && q.h > 4);
@@ -91,6 +93,8 @@ export class Cabin {
     this.up = toward(was, rise, dt / RISE_MS);
     el.style.visibility = c.style.visibility = this.up ? 'visible' : 'hidden';
     if (!this.up) return was !== 0;
+    // A pane of light opens from a line in its middle
+    if (LIGHT) { const cut = Math.round(((1 - ease(this.up)) * el.offsetHeight) / 2 / ART) * ART; el.style.clipPath = cut ? `inset(${Math.min(cut, el.offsetHeight / 2 - 3)}px 0)` : ''; return this.up !== rise || this.up !== was; }
     const w = Math.round(el.offsetWidth / ART), hh = Math.round(el.offsetHeight / ART), left = Math.round(el.offsetLeft / ART), foot = Math.round((el.offsetTop + el.offsetHeight) / ART), floor = Math.round(this.shoulder() / ART);
     const sink = Math.round((1 - ease(this.up)) * (floor + 9 - foot + hh)), top = foot - hh + sink, sign = `${w}x${hh}`;
     if (this.parts?.sign !== sign) this.parts = { sign, lift: liftParts(), ...tabletParts(w, hh) };

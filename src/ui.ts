@@ -9,6 +9,7 @@ import { icon } from './metal.ts';
 import { h } from './dom.ts';
 import type { KnobHost, Widget } from './controls-ui.ts';
 import { choice, group, key, knob, layerSwitch, lightPad } from './crt.ts';
+import { LIGHT } from './mode.ts';
 import { ASPECT_LABELS, SURPRISE, type Aspect } from './random.ts';
 import { COLOR_SETS } from './colors.ts';
 import { REPO } from './sign.ts';
@@ -119,32 +120,35 @@ export class Panel {
 
   /** Without a page, it shows the menu of that part. */
   show(id: string, page?: string): void {
-    this.shown = id;
+    this.shown = LIGHT && id === 'home' ? this.things()[0]!.id : id;
     const d = this.describe();
-    this.page = page ? Math.max(0, d.pages.findIndex((p) => p[0] === page)) : d.pages.length === 1 || d.direct ? 0 : MENU;
+    this.page = page ? Math.max(0, d.pages.findIndex((p) => p[0] === page)) : d.pages.length === 1 || d.direct || LIGHT ? 0 : MENU;
     this.build();
   }
   /** The same, from a button on the screen itself. The focus stays on the screen. */
   private go(id: string, page?: string): void {
     const from = this.shown; this.show(id, page); this.host.turned();
-    (this.root.querySelector<HTMLElement>(`[data-go="${from}"]`) ?? this.root.querySelector<HTMLElement>('#panel-back, .tile'))?.focus({ preventScroll: true });
+    (this.root.querySelector<HTMLElement>(`[data-go="${LIGHT ? page ?? id : from}"]`) ?? this.root.querySelector<HTMLElement>('#panel-back, .tile'))?.focus({ preventScroll: true });
   }
   /** One level up: from a page to its menu, and from there to the first menu. */
   private back(): void { const d = this.describe(); if (this.page > 0 && d.direct) this.go(this.shown); else if (this.page !== MENU && d.pages.length > 1 && !d.direct) this.go(this.shown); else this.go('home'); }
 
   /** Rebuilds the screen: needed when the scale, the object or the page changes. */
   build(): void {
+    if (LIGHT && this.shown === 'home') { this.show('home'); return; }
     const d = this.describe(), home = this.shown === 'home';
     this.page = Math.min(this.page, d.pages.length - 1);
-    const menu = this.page === MENU, leaf = d.pages[this.page], items = menu ? undefined : d.items[this.page], knobs = items?.filter((i) => i.includes('.')) ?? [], deep = !menu && d.pages.length > 1 && leaf![1] !== d.label;
+    const menu = this.page === MENU, leaf = d.pages[this.page], items = menu ? undefined : d.items[this.page], knobs = items?.filter((i) => i.includes('.')) ?? [], deep = !LIGHT && !menu && d.pages.length > 1 && leaf![1] !== d.label;
     this.refreshers = [];
     this.root.dataset.shown = this.shown; this.root.dataset.page = menu ? 'menu' : leaf![0];
     const content = home ? this.home() : menu ? this.menu(d) : items ? this.knobs(items) : this.tool(leaf![0]);
-    this.screen.replaceChildren(h('div', { class: 'plate' }, h('header', { class: 'title' },
-      ...(!home && settingsPage(this.shown) ? [group('heads', key('', () => this.back(), { icon: 'back', id: 'panel-back', tip: 'Back' }), key('', () => this.go('home'), { icon: 'home', id: 'panel-home', tip: 'All settings' }))] : deep ? [group('heads', key('', () => this.back(), { icon: 'back', id: 'panel-back', tip: 'Back' }))] : []),
+    this.screen.replaceChildren(h('div', { class: LIGHT && settingsPage(this.shown) ? 'plate sides' : 'plate' }, h('header', { class: 'title' },
+      ...(!LIGHT && !home && settingsPage(this.shown) ? [group('heads', key('', () => this.back(), { icon: 'back', id: 'panel-back', tip: 'Back' }), key('', () => this.go('home'), { icon: 'home', id: 'panel-home', tip: 'All settings' }))] : deep ? [group('heads', key('', () => this.back(), { icon: 'back', id: 'panel-back', tip: 'Back' }))] : []),
       deep ? h('h2', { class: 'deep' }, h('span', {}, d.label), h('b', { class: 'amber' }, leaf![1])) : h('h2', { class: 'display amber' }, d.label),
+      // The pane of light shows the pages of a part beside its name, and the other parts at the left
+      ...(LIGHT && d.pages.length > 1 ? [group('tabs', ...d.pages.map(([id, label], i) => { const b = key(label, () => this.go(this.shown, id), { tip: label, pressed: i === this.page }); b.classList.add('word'); b.dataset.go = id; return b; }))] : []),
       group('heads end', ...(knobs.length ? [key('', () => this.host.randomizeKnobs(knobs), { icon: 'dice', id: 'panel-dice', tip: 'Random values for this page' })] : []),
-        key('', () => this.host.shut(), { icon: 'close', id: 'panel-shut', tip: 'Put the tablet away' }))),
+        key('', () => this.host.shut(), { icon: 'close', id: 'panel-shut', tip: 'Put the tablet away' }))), ...(LIGHT && settingsPage(this.shown) ? [this.nav()] : []),
     h('div', { class: items && items.length > 10 ? 'content dense' : 'content' }, ...content)));
     this.refresh();
   }
@@ -154,6 +158,11 @@ export class Panel {
     const b = act(label, ic, tip, click); b.dataset.go = id;
     if (lamps.length) b.append(h('span', { class: 'leds' }, ...lamps));
     return b;
+  }
+  /** Every part, at the left of the pane of light. */
+  private nav(): HTMLElement {
+    const m = TOOLS.maths!, one = (id: string, label: string, ic: string, layers: string[] = []): HTMLElement => { const b = this.tile(id, label, ic, label, () => this.go(id), layers); if (id === this.shown) b.setAttribute('aria-current', 'true'); return b; };
+    return h('nav', { class: 'nav', 'aria-label': 'Parts' }, ...this.things().map((t) => one(t.id, t.short ?? t.label, t.icon, t.pages.flatMap((p) => p.layer ?? []))), one('maths', m.label, m.icon));
   }
   /** What is out there, then how it is shown. */
   private home(): Node[] {

@@ -1,5 +1,6 @@
 // Bloom: everything lit is drawn again as a soft glow, on the same pixel grid as the metal.
 import { h } from './dom.ts';
+import { LIGHT } from './mode.ts';
 
 const layers = new WeakMap<HTMLElement, { c: HTMLCanvasElement; sign: string }>(), asked = new Set<HTMLElement>();
 const ART = 2; // the glow is as fine as the letters
@@ -8,6 +9,7 @@ let queued = false;
 
 /** Redraws the glow over a panel on the next frame, if anything lit has changed. */
 export function glow(...panels: HTMLElement[]): void {
+  if (LIGHT) return; // everything glows by itself there, see light.css
   // The tablet's screen glows by itself, see `.crt` in style.css
   for (const p of panels) if (p.id !== 'main') asked.add(p);
   if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; const l = [...asked]; asked.clear(); l.forEach(draw); }); }

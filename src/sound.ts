@@ -1,5 +1,6 @@
 // Firm, heavy buttons, built on the sound of a good mechanical keyboard. No recordings: thock.ts
 // works each one out. Every sound has a few takes, played in turn, because a real key never lands the same way twice.
+import { LIGHT } from './mode.ts';
 import { knock, type Knock, type Shape } from './thock.ts';
 
 // Fitted to measurements of a real keyboard, so the balance of the bands and the fading are right
@@ -63,6 +64,8 @@ const greyed = (t: Element, x: number, y: number): Element | null => t.closest('
 function voice(t: EventTarget | null): [Name, Name | null] | null {
   const e = (t as Element | null)?.closest?.('button, select, .cap');
   if (!e || (e as HTMLButtonElement).disabled) return null;
+  if (e.matches('.type')) return ['notch', null];
+  if (LIGHT) return ['cell', null];
   if (e.matches('.padkey')) return ['pad', 'padUp'];
   if (e.closest('.crt')) return ['cell', null]; // glass has no keys to press
   if (e.matches('#scales button')) return ['notch', null];

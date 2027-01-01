@@ -1,3 +1,4 @@
+import { LIGHT } from './mode.ts';
 import { LAP, within, EMBER, HOT, ORANGE, RAMP, block, buffer, dot, fill, keycap, lamp, pipe, post, recess, screw, tray, shadow, type Buf, type Corners } from './solid.ts';
 
 // Draws the interface in code, from the shapes in solid.ts. One unit here is one art pixel, shown as 3 x 3 CSS pixels.
@@ -212,7 +213,7 @@ const watch = new ResizeObserver((list) => {
   }
 });
 /** Draws metal behind an element and keeps it fitted. The pressed and hover looks are plain CSS. */
-export function skin<T extends HTMLElement>(el: T, kind: Skin): T { el.dataset.skin = kind; watch.observe(el); return el; }
+export function skin<T extends HTMLElement>(el: T, kind: Skin): T { if (LIGHT) return el; el.dataset.skin = kind; watch.observe(el); return el; }
 /** Call before throwing elements away. */
 export function unskin(root: Element): void { for (const el of root.querySelectorAll('[data-skin]')) watch.unobserve(el); }
 

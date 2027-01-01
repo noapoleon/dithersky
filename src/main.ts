@@ -24,6 +24,8 @@ import { cardFrame, drawCard, movePicture } from './card.ts';
 import { daily, dayOf, isDay, longDay } from './daily.ts';
 import { encodeVideo } from './video.ts';
 import { drawSheet } from './sheet.ts';
+import { LIGHT } from './mode.ts';
+import { Light } from './light.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const STORE = 'celestial-recipe';
@@ -123,7 +125,8 @@ function layoutView(): View {
   // Step aside for the settings, so the subject stays in sight. Every panel counts as the same size,
   // so going from one to the next leaves the view where it is.
   const m = $('main');
-  if (narrow.matches) y += (m.offsetTop / 2 - y) * open;
+  if (LIGHT) y += ((m.offsetTop + (narrow.matches ? 0 : 96)) / 2 - y) * open; // above the pane
+  else if (narrow.matches) y += (m.offsetTop / 2 - y) * open;
   else { const from = m.offsetLeft + m.offsetWidth; x += (Math.min((from + W) / 2, Math.max(from + 190, (from + W - 305) / 2)) - x) * open; } // between the tablet and the signs
   return screenView(state.recipe, screen, { x: 0, y: 0, w: W, h: H }, { x: x + glide.x, y: Math.max(y, 72) + glide.y });
 }
@@ -355,9 +358,10 @@ function names(): void {
   }
 }
 /** How much of the window the console takes, from the bottom. */
-const standing = (): number => $('deck').offsetHeight;
+const standing = (): number => (LIGHT ? (narrow.matches ? 90 : 0) : $('deck').offsetHeight);
 /** Lays out the console for this window, and stands the tablet on its left part. */
 function place(): void {
+  if (LIGHT) { light?.place(); fitRows($('photo')); signs(hidden || photo.active); cabin.start(); return; }
   const W = innerWidth, H = innerHeight, deck = $('deck'), main = $('main'), small = narrow.matches, low = small && H < 560, folds = folded(), six = (n: number): number => Math.floor(n / 6) * 6;
   deck.dataset.mode = small && !low ? 'stack' : 'wide';
   for (const [c, on] of Object.entries({ stack: small && !low, low, fold: folds, one: folds, tiny: phone() })) deck.classList.toggle(c, on);
@@ -379,12 +383,14 @@ function place(): void {
 }
 /** Pulls the signs up. An open panel that reaches one sends it away too, so neither hides the other. */
 function signs(away: boolean): void {
+  if (LIGHT) { const m = $('main'), s = $('sign'); document.body.classList.remove('tight'); document.body.classList.toggle('tight', cabin.is('main') && m.offsetTop < s.offsetTop + s.offsetHeight + 6 && m.offsetLeft + m.offsetWidth > s.offsetLeft - 6); sign.away(away); return; }
   const m = $('main'), hit = (q: HTMLElement): boolean => cabin.is('main') && m.offsetTop < q.offsetHeight + 6 && m.offsetLeft < q.offsetLeft + q.offsetWidth + 6 && m.offsetLeft + m.offsetWidth > q.offsetLeft - 6;
   sign.away(away || hit($('sign'))); const up = away || hit(plate) || folded(); plate.classList.toggle('away', up);
 }
 cabin.shoulder = () => innerHeight - $('deck').offsetHeight + $('info').offsetTop;
 
 // --------------------------------------------------------------------- deck
+let light: Light | undefined;
 const sign = new Sign($('sign'), { picture: () => picture(true) });
 const kindEl = h('p', { id: 'kind' }), title = h('p', { id: 'name' }), plate = h('section', { id: 'plate', class: 'sign', 'aria-hidden': 'true' }), plateName = h('b', { class: 'amber' }), plateKind = h('span', {}), statusEl = h('p', { id: 'status' }), glyph = h('span', { id: 'glyph' });
 /** The sign for each kind of place. */
@@ -401,6 +407,7 @@ function display(): void {
   statusEl.textContent = say; statusEl.hidden = !say; kindEl.hidden = seedLine.hidden = !!say;
   const seed = $<HTMLInputElement>('seed');
   if (seed && document.activeElement !== seed) seed.value = String(state.recipe.seed);
+  light?.refresh(f);
   glow($('deck'));
 }
 /** The keys that bring up the tablet. Nothing on the tablet leads to another one of these, so there is one way to everything. */
@@ -431,6 +438,7 @@ $('deck').append(
     h('div', { class: 'about' }, skin(h('div', { id: 'readout' }, title, kindEl, seedLine, statusEl), 'screen')),
     keypad));
 plate.append(rods(), skin(h('div', { class: 'plate' }, skin(h('div', { class: 'nameplate' }, plateName, plateKind), 'screen')), 'sign')); $('sign').after(plate);
+if (LIGHT) light = new Light({ deck: $('deck'), main: $('main'), host, narrow, open: () => cabin.is('main'), dialKeys, dialRange, scaleMenu, glyphs: GLYPHS, readout: $('readout'), play, timeline, photoKey });
 for (const n of ['pointerover', 'focusin']) document.addEventListener(n, (e) => {
   if (n === 'focusin' && !(e.target as Element).matches(':focus-visible')) return;
   const next = (e.target as Element).closest?.<HTMLElement>('[data-tip]')?.dataset.tip ?? '';
@@ -441,6 +449,7 @@ for (const n of ['pointerover', 'focusin']) document.addEventListener(n, (e) => 
 function fillTime(): void {
   const n = cells(dots(timeline.offsetWidth)), on = Math.min(n, Math.floor((time % 1) * n + 1e-6) + 1);
   lit.style.clipPath = `inset(0 calc(100% - ${(CELL0 + on * CELL) * ART}px) 0 0)`;
+  timeline.style.setProperty('--at', `${on * CELL * ART}px`);
   if (lit.dataset.on !== String(on)) { lit.dataset.on = String(on); glow($('deck')); }
 }
 function togglePlay(): void {
@@ -606,7 +615,7 @@ attachSounds(); attachFlicker();
 addEventListener('resize', () => { place(); marks(); follow(); });
 cabin.set('deck', true, true); cabin.set('main', false, true); cabin.set('photo', false, true);
 place(); marks();
-if (!returning && !linked && !narrow.matches) open('presets');
+if (!returning && !linked && !narrow.matches && !LIGHT) open('presets');
 draw();
 // Everything moves from the start. The scripts add ?still, because they need the same picture every time
 if (!still.matches && !new URLSearchParams(location.search).has('still')) togglePlay();
