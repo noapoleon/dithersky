@@ -213,12 +213,16 @@ const watch = new ResizeObserver((list) => {
 });
 /** Draws metal behind an element and keeps it fitted. The pressed and hover looks are plain CSS. */
 export function skin<T extends HTMLElement>(el: T, kind: Skin): T { el.dataset.skin = kind; watch.observe(el); return el; }
+/** Takes the drawn look off again. */
+export function bare(el: HTMLElement): void { watch.unobserve(el); delete el.dataset.skin; }
 /** Call before throwing elements away. */
 export function unskin(root: Element): void { for (const el of root.querySelectorAll('[data-skin]')) watch.unobserve(el); }
 
 /** Fixed sprites, as CSS variables. */
 export function installSprites(): void {
   const st = document.documentElement.style, put = (k: string, b: Buf): void => st.setProperty(k, toURL(b));
+  // The cap of the type slider in the cockpit: a metal window over the chosen icon
+  const win = buffer(18, 18); block(win, 0, 0, 18, 18, 3, { front: 3, g: 6.5, rim: 2.4 }); for (let y = 2; y < 13; y++) for (let x = 3; x < 15; x++) win.d[y * 18 + x] = 0; for (let x = 3; x < 15; x++) { dot(win, x, 1, 2); dot(win, x, 13, 9); } put('--thumb-hull', win);
   RAMP.forEach((c, i) => st.setProperty(`--g${i}`, c));
   for (const hot of [false, true]) { const x = hot ? '-hot' : ''; put(`--thumb${x}`, cap(9, 11, hot)); put(`--thumb-wide${x}`, cap(13, 11, hot)); }
   // A rod with a clamp at each end

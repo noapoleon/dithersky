@@ -14,7 +14,9 @@ export function glow(...panels: HTMLElement[]): void {
 }
 
 type Lamp = { x: number; y: number; w: number; h: number; a: number; text?: string; big?: boolean };
-function draw(panel: HTMLElement): void {
+function draw(all_: HTMLElement): void {
+  // In the cockpit only the timeline needs it: the screens glow by themselves
+  const panel = all_.querySelector<HTMLElement>(':scope > .hull-bc') ?? all_;
   let l = layers.get(panel);
   if (!l) { l = { c: h('canvas', { class: 'bloom', 'aria-hidden': 'true' }), sign: '' }; panel.append(l.c); layers.set(panel, l); }
   if (panel.classList.contains('sign')) panel.append(l.c);

@@ -1,0 +1,37 @@
+/* The cockpit demo, see hull.ts. Everything sits on art pixels of 3px, in places that layout.json gives */
+body.cockpit #deck { inset: 0; width: 100% !important; height: 100% !important; left: 0 !important; --in: 0; } body.cockpit .stowed { display: none !important; }
+body.cockpit #deck > .hull { position: absolute; background: 0 0 / 100% 100% no-repeat; image-rendering: pixelated; transform: translateY(round(calc(var(--in) * var(--away)), 3px)); pointer-events: none; } .hull > * { pointer-events: auto; }
+body.cockpit #deck > .metal { display: none; } .hull > .bloom { pointer-events: none; }
+.slot { position: absolute; } .tube { --o: #ff9a45; --hi: #ffb66b; --text: #ffd9ae; --white: #fff0dc; --dim: #d98b4c; --off: #8d5427; --faint: #3a2415; --tap: 30px; color: var(--text); text-shadow: 0 0 9px rgb(255 138 46 / .45); background: radial-gradient(ellipse at 50% 45%, #1d0f07, #0b0603 75%); box-shadow: 0 0 30px rgb(255 138 46 / .12); }
+.tube::after { content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; background: repeating-linear-gradient(180deg, rgb(0 0 0 / .34) 0 3px, transparent 3px 6px), linear-gradient(115deg, rgb(190 210 255 / .07) 0 22%, transparent 22.5% 30%, rgb(190 210 255 / .04) 30.5% 36%, transparent 36.5%), radial-gradient(ellipse at 50% 45%, rgb(255 150 70 / .1), transparent 60%, rgb(0 0 0 / .5)); }
+.tube > * { position: absolute !important; inset: 0; width: auto !important; height: auto !important; }
+
+/* Keys: the metal is in the picture, only the name and the icon are drawn here */
+.cap3 { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 0 3px 3px 0; border: 0; background: none no-repeat; image-rendering: pixelated; color: #0f1013; --edge: #c8c2b7; text-shadow: 0 2px rgb(228 223 213 / .45); cursor: pointer; white-space: nowrap; touch-action: manipulation; }
+.cap3:hover:not(:disabled) { color: #000; filter: brightness(1.12); background-color: rgb(255 255 255 / .07); }
+.cap3:is(:active, [aria-pressed=true]):not(:disabled) { background-image: var(--down); padding: 3px 0 0; } .cap3[aria-pressed=true] { color: #ff9a45; --edge: transparent; text-shadow: 0 0 9px rgb(255 122 30 / .8); } .cap3[aria-pressed=true]::before { content: ""; position: absolute; inset: 3px; background: rgb(12 10 9 / .72); z-index: -1; } .cap3 { isolation: isolate; }
+.cap3:disabled { color: #3c3e42; --edge: transparent; text-shadow: none; cursor: default; } .cap3:focus-visible { outline: 3px solid #ffb66b; outline-offset: -3px; }
+#open-photo.cap3 { padding-bottom: 15px; }
+
+/* Top left */
+.cockpit #readout { padding: 6px 12px; overflow: hidden; } .cockpit #readout::before { display: none; } .cockpit #name { height: 21px; } .cockpit #name b { font: inherit; margin: 0; } .cockpit .seedline { height: 21px; margin: 0; gap: 0; } .cockpit #glyph { display: none; } .cockpit .seedline .t { flex: 1; } .cockpit input#seed { border: 0; width: 72px; text-align: right; padding: 0; color: var(--text); text-shadow: inherit; }
+.facts { border-top: 3px solid var(--faint); padding-top: 3px; } .facts div { display: flex; justify-content: space-between; gap: 9px; white-space: nowrap; } .facts span { color: var(--dim); } #kind[hidden] ~ .facts { display: none; } .cockpit #status { max-height: 84px; }
+/* Top middle */
+.types .type { position: absolute; top: 3px; width: 42px; height: 42px; padding: 0; border: 0; background: none; color: var(--hi); cursor: pointer; display: grid; place-content: center; opacity: .8; } .types .type:hover { color: var(--white); opacity: 1; } .types .type[aria-pressed=true] { color: #1a0d04; background: var(--o); opacity: 1; }
+.types .dial-range { left: 6px; top: -3px; width: 558px; height: 54px; z-index: 5; pointer-events: none; }
+.types .dial-range::-moz-range-thumb { width: 54px; height: 54px; background: var(--thumb-hull) 0 0 / 54px 54px; pointer-events: auto; cursor: ew-resize; } .types .dial-range::-webkit-slider-thumb { width: 54px; height: 54px; background: var(--thumb-hull) 0 0 / 54px 54px; pointer-events: auto; cursor: ew-resize; }
+.typename { position: absolute; top: 111px; transform: translateX(-50%); padding: 0 9px 3px; background: #ff9a45; color: #1a0d04; white-space: nowrap; }
+/* Top right */
+.radio { padding: 6px 12px; display: flex; flex-direction: column; } .cockpit .tune { height: 54px; padding: 0; text-shadow: inherit; } .cockpit .tune::after { display: none; } .cockpit .tune canvas { height: 30px; width: 228px; } .cockpit .radio .kinds { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 3px 0; margin: 3px -6px 0; } .radio .c { height: 24px; min-width: 0; padding: 0 6px 3px; color: var(--dim); } .radio .c[aria-pressed=true] { background: var(--o); color: #1a0d04; text-shadow: none; }
+.slot-volume { --o: #ff9a45; --white: #fff0dc; --tap: 39px; padding: 0 3px; }
+/* Bottom left: the parts of the place */
+.places { padding: 9px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .spot2 { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 0 0 0 9px; border: 3px solid var(--off); background: none; color: var(--hi); text-shadow: inherit; white-space: nowrap; cursor: pointer; } .spot2 span { color: var(--text); } .spot2:hover { background: var(--faint); border-color: var(--o); } .spot2:is([aria-pressed=true], :active) { background: var(--o); border-color: var(--o); color: #1a0d04; text-shadow: none; } .spot2:is([aria-pressed=true], :active) span { color: inherit; }
+.places:is([data-n="1"], [data-n="2"]) { grid-template-columns: 1fr; } .places[data-n="3"] .spot2:first-child, .places[data-n="5"] .spot2:first-child { grid-column: 1 / -1; } .spot2:focus-visible { outline: 3px solid var(--white); outline-offset: -3px; }
+/* Bottom right: the camera */
+.dials { padding: 12px 15px; display: grid; align-content: space-evenly; } .dials .knob { grid-template-columns: 57px minmax(0, 1fr) 54px; gap: 0 9px; min-height: 36px; } .dials .knob label { color: var(--dim); } .dials .knob .meter { grid-row: 1; grid-column: 2; } .dials .knob .num { grid-row: 1; grid-column: 3; width: 100%; height: 27px; padding: 0 0 3px; background: none; color: var(--text); text-shadow: inherit; }
+/* Bottom middle */
+.slot-time #timeline { height: 57px; }
+/* The tablet */
+.cockpit #main { z-index: 0; } .cockpit #main .crt { margin: 0; background: radial-gradient(ellipse at 50% 45%, #1a0e07, #0b0603 75%); } .cockpit #main .crt::after { clip-path: none; } .tabs { display: flex; margin-left: 12px; }
+.cockpit #main .part { display: grid; grid-template-columns: 1fr 1fr; gap: 0 42px; } .cockpit #main .part > :is(.pick, .colours) { grid-column: 1 / -1; } .cockpit #main .content { gap: 9px; } .cockpit #main .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } .cockpit #main .presets { grid-template-columns: repeat(6, 1fr); } .cockpit #main .sets { grid-template-columns: repeat(3, 1fr); }
+.cockpit #main .content:has(> .card) { display: grid; grid-template-columns: 432px minmax(0, 1fr); align-content: start; gap: 15px; } .cockpit #main .content:has(> .card) .tiles { grid-template-columns: 1fr 1fr; align-content: start; }

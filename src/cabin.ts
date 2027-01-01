@@ -2,6 +2,7 @@
 // from behind the left part of the console and stands on it. It has one size, whatever page it shows.
 import { ART, SKIRT, consoleMetal, paintTo, tabletParts, type Box2 } from './metal.ts';
 import { glow } from './glow.ts';
+import { COCKPIT } from './hull.ts';
 import { h } from './dom.ts';
 
 export type PanelId = 'main' | 'deck' | 'photo';
@@ -72,6 +73,8 @@ export class Cabin {
   private slide(p: Panel): void {
     p.el.style.visibility = p.k > 0 ? 'visible' : 'hidden';
     if (!p.k) return;
+    // The parts of the cockpit each leave through their own side of the window
+    if (COCKPIT && p.id === 'deck') { p.el.style.setProperty('--in', String(1 - ease(p.k))); return; }
     const w = Math.round(p.el.offsetWidth / ART), hh = Math.round(p.el.offsetHeight / ART), dy = Math.round((1 - ease(p.k)) * hh), m = this.metal.get(p.id)!;
     p.el.style.transform = dy ? `translateY(${dy * ART}px)` : '';
     const o = p.el.getBoundingClientRect(), boxes: Box2[] = [...p.el.querySelectorAll<HTMLElement>('[data-metal]')].map((e) => { const r = e.getBoundingClientRect(); return { kind: e.dataset.metal!, x: Math.round((r.left - o.left) / ART), y: Math.round((r.top - o.top) / ART), w: Math.round(r.width / ART), h: Math.round(r.height / ART) }; }).filter((q) => q.w > 4 && q.h > 4);
@@ -88,6 +91,7 @@ export class Cabin {
     this.up = toward(was, rise, dt / RISE_MS);
     el.style.visibility = c.style.visibility = this.up ? 'visible' : 'hidden';
     if (!this.up) return was !== 0;
+    if (COCKPIT) { c.style.visibility = 'hidden'; const down = Math.round(((1 - ease(this.up)) * (innerHeight - el.offsetTop)) / ART) * ART; el.style.transform = down ? `translateY(${down}px)` : ''; return this.up !== rise || this.up !== was; }
     const w = Math.round(el.offsetWidth / ART), hh = Math.round(el.offsetHeight / ART), left = Math.round(el.offsetLeft / ART), foot = Math.round((el.offsetTop + el.offsetHeight) / ART), floor = Math.round(this.shoulder() / ART);
     const sink = Math.round((1 - ease(this.up)) * (floor + 9 - foot + hh)), top = foot - hh + sink, sign = `${w}x${hh}`;
     if (this.parts?.sign !== sign) this.parts = { sign, ...tabletParts(w, hh) };

@@ -24,6 +24,7 @@ import { cardFrame, drawCard, movePicture } from './card.ts';
 import { daily, dayOf, isDay, longDay } from './daily.ts';
 import { encodeVideo } from './video.ts';
 import { drawSheet } from './sheet.ts';
+import { COCKPIT, Hull, fitsCockpit } from './hull.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const STORE = 'celestial-recipe';
@@ -123,7 +124,8 @@ function layoutView(): View {
   // Step aside for the settings, so the subject stays in sight. Every panel counts as the same size,
   // so going from one to the next leaves the view where it is.
   const m = $('main');
-  if (narrow.matches) y += (m.offsetTop / 2 - y) * open;
+  if (COCKPIT) y += ((m.offsetTop + 105) / 2 - y) * open; // above the tablet
+  else if (narrow.matches) y += (m.offsetTop / 2 - y) * open;
   else { const from = m.offsetLeft + m.offsetWidth; x += (Math.min((from + W) / 2, Math.max(from + 190, (from + W - 305) / 2)) - x) * open; } // between the tablet and the signs
   return screenView(state.recipe, screen, { x: 0, y: 0, w: W, h: H }, { x: x + glide.x, y: Math.max(y, 72) + glide.y });
 }
@@ -290,7 +292,8 @@ const photo = new Photo($('photo'), {
 const LABELS = Object.fromEntries(DIAL.map((d) => [d.scale, d.label])) as Record<Scale, string>;
 const setScale = (s: Scale): void => edit(() => setInDoc(state.doc, ['scale'], s));
 const dialKeys = DIAL.map(({ scale, label }, i) => h('button', { type: 'button', class: i % 2 ? 't low' : 't', 'data-scale': scale, 'data-tip': `${label} scale`, 'aria-pressed': 'false', click: () => setScale(scale) }, label));
-const dialRange = h('input', { type: 'range', class: 'dial-range', min: 0, max: DIAL.length - 1, step: 1, 'aria-label': 'Scale', 'data-tip': 'From the ground up to black holes', input: () => setScale(DIAL[dialRange.valueAsNumber]!.scale) });
+const dialRange = h('input', { type: 'range', class: 'dial-range', min: 0, max: DIAL.length - 1, step: 1, 'aria-label': 'Scale', 'data-tip': 'From the ground up to black holes', change: () => commit(), // one drag is one step to undo
+  input: () => { setInDoc(state.doc, ['scale'], DIAL[dialRange.valueAsNumber]!.scale); setText(docText(state.doc), true); } });
 const scaleMenu = skin(h('select', { id: 'scale-menu', 'aria-label': 'Scale', change: () => setScale(scaleMenu.value as Scale) }, ...DIAL.map((d) => h('option', { value: d.scale }, d.label))), 'drop');
 const dial = h('nav', { id: 'dial', 'data-metal': 'dial', 'aria-label': 'Scale' }, h('div', { id: 'scales', role: 'group', 'aria-label': 'Scale' }, ...dialKeys), h('i', { class: 'dial-mark' }), dialRange);
 
@@ -302,14 +305,14 @@ function pad(label: string, ic: string, tip: string, click: () => void, short = 
 function chrome(): void {
   const scale = state.recipe.scale, targets = targetsFor(scale);
   if (!(selected in targets)) selected = Object.keys(targets)[0]!;
-  if (!panel.exists(panel.shown)) panel.show('home');
+  if (!panel.exists(panel.shown) || (COCKPIT && panel.shown === 'home')) panel.show(COCKPIT ? thingsFor(scale)[0]!.id : 'home');
   dialKeys.forEach((b, i) => { const on = DIAL[i]!.scale === scale; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('amber', on); });
   const stop = DIAL.findIndex((d) => d.scale === scale); dial.classList.toggle('odd', stop % 2 === 1); dialRange.value = String(stop); dialRange.setAttribute('aria-valuetext', LABELS[scale]); dial.style.setProperty('--n', dialRange.value); scaleMenu.value = scale;
   marks();
 }
 /** Which key is lit: the one that brought the page. */
 function marks(): void {
-  const at = !cabin.is('main') ? '' : settingsPage(panel.shown) ? 'home' : panel.shown;
+  const at = !cabin.is('main') ? '' : settingsPage(panel.shown) && !COCKPIT ? 'home' : panel.shown;
   for (const b of $('deck').querySelectorAll<HTMLElement>('[data-tool]')) b.setAttribute('aria-pressed', String(b.dataset.tool === at));
   display();
 }
@@ -331,7 +334,7 @@ function shut(): void {
   const had = $('main').contains(document.activeElement), id = settingsPage(panel.shown) ? 'home' : panel.shown;
   cabin.set('main', false);
   marks(); place();
-  if (had) $(`open-${id}`).focus({ preventScroll: true });
+  if (had) ($(`open-${id}`) ?? viewport).focus({ preventScroll: true });
 }
 const settings = (): void => { if (cabin.is('main') && settingsPage(panel.shown)) shut(); else { const [id, page] = panel.exists(last[0]) ? last : ['home']; open(id, page); }; };
 const toggle = (id: string): void => { if (cabin.is('main') && panel.shown === id) shut(); else open(id); };
@@ -354,9 +357,10 @@ function names(): void {
   }
 }
 /** How much of the window the console takes, from the bottom. */
-const standing = (): number => $('deck').offsetHeight;
+const standing = (): number => (COCKPIT ? 48 : $('deck').offsetHeight);
 /** Lays out the console for this window, and stands the tablet on its left part. */
 function place(): void {
+  if (COCKPIT) { hull?.place(); for (const q of [$('photo')]) fitRows(q); cabin.start(); return; }
   const W = innerWidth, H = innerHeight, deck = $('deck'), main = $('main'), small = narrow.matches, low = small && H < 560, folds = folded(), six = (n: number): number => Math.floor(n / 6) * 6;
   deck.dataset.mode = small && !low ? 'stack' : 'wide';
   for (const [c, on] of Object.entries({ stack: small && !low, low, fold: folds, one: folds, tiny: phone() })) deck.classList.toggle(c, on);
@@ -378,12 +382,14 @@ function place(): void {
 }
 /** Pulls the signs up. An open panel that reaches one sends it away too, so neither hides the other. */
 function signs(away: boolean): void {
+  if (COCKPIT) return;
   const m = $('main'), hit = (q: HTMLElement): boolean => cabin.is('main') && m.offsetTop < q.offsetHeight + 6 && m.offsetLeft < q.offsetLeft + q.offsetWidth + 6 && m.offsetLeft + m.offsetWidth > q.offsetLeft - 6;
   sign.away(away || hit($('sign'))); const up = away || hit(plate) || folded(); plate.classList.toggle('away', up);
 }
 cabin.shoulder = () => innerHeight - $('deck').offsetHeight + $('info').offsetTop;
 
 // --------------------------------------------------------------------- deck
+let hull: Hull | undefined;
 const sign = new Sign($('sign'), { picture: () => picture(true) });
 const kindEl = h('p', { id: 'kind' }), title = h('p', { id: 'name' }), plate = h('section', { id: 'plate', class: 'sign', 'aria-hidden': 'true' }), plateName = h('b', { class: 'amber' }), plateKind = h('span', {}), statusEl = h('p', { id: 'status' }), glyph = h('span', { id: 'glyph' });
 /** The sign for each kind of place. */
@@ -400,6 +406,7 @@ function display(): void {
   statusEl.textContent = say; statusEl.hidden = !say; kindEl.hidden = seedLine.hidden = !!say;
   const seed = $<HTMLInputElement>('seed');
   if (seed && document.activeElement !== seed) seed.value = String(state.recipe.seed);
+  hull?.refresh();
   glow($('deck'));
 }
 /** The keys that bring up the tablet. Nothing on the tablet leads to another one of these, so there is one way to everything. */
@@ -430,6 +437,8 @@ $('deck').append(
     h('div', { class: 'about' }, skin(h('div', { id: 'readout' }, title, kindEl, seedLine, statusEl), 'screen')),
     keypad));
 plate.append(rods(), skin(h('div', { class: 'plate' }, skin(h('div', { class: 'nameplate' }, plateName, plateKind), 'screen')), 'sign')); $('sign').after(plate);
+// The demo: the same controls, in a cockpit. Everything that does something is moved there, not made again
+if (COCKPIT) hull = new Hull({ deck: $('deck'), main: $('main'), host: panel.host, open: toggle, dialKeys, dialRange, glyphs: GLYPHS, timeline, play, photoKey });
 for (const n of ['pointerover', 'focusin']) document.addEventListener(n, (e) => {
   if (n === 'focusin' && !(e.target as Element).matches(':focus-visible')) return;
   const next = (e.target as Element).closest?.<HTMLElement>('[data-tip]')?.dataset.tip ?? '';
@@ -602,10 +611,10 @@ const resized = new ResizeObserver(() => requestAnimationFrame(place));
 resized.observe($('main')); resized.observe($('deck'));
 new ResizeObserver(fillTime).observe(timeline);
 attachSounds(); attachFlicker();
-addEventListener('resize', () => { place(); marks(); follow(); });
+addEventListener('resize', () => { if (fitsCockpit() !== COCKPIT) { location.reload(); return; } place(); marks(); follow(); });
 cabin.set('deck', true, true); cabin.set('main', false, true); cabin.set('photo', false, true);
 place(); marks();
-if (!returning && !linked && !narrow.matches) open('presets');
+if (!returning && !linked && !narrow.matches && !COCKPIT) open('presets');
 draw();
 // Everything moves from the start. The scripts add ?still, because they need the same picture every time
 if (!still.matches && !new URLSearchParams(location.search).has('still')) togglePlay();

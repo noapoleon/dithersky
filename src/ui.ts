@@ -9,6 +9,7 @@ import { icon } from './metal.ts';
 import { h } from './dom.ts';
 import type { KnobHost, Widget } from './controls-ui.ts';
 import { choice, group, key, knob, layerSwitch, lightPad } from './crt.ts';
+import { COCKPIT } from './hull.ts';
 import { ASPECT_LABELS, SURPRISE, type Aspect } from './random.ts';
 import { COLOR_SETS } from './colors.ts';
 import { REPO } from './sign.ts';
@@ -97,7 +98,7 @@ export class Panel {
   shown = 'home';
   private page = MENU;
   private root: HTMLElement;
-  private host: PanelHost;
+  readonly host: PanelHost;
   private refreshers: (() => void)[] = [];
   private kind: Kind | 'daily' = 'best';
   private screen = h('div', { class: 'crt' });
@@ -121,7 +122,7 @@ export class Panel {
   show(id: string, page?: string): void {
     this.shown = id;
     const d = this.describe();
-    this.page = page ? Math.max(0, d.pages.findIndex((p) => p[0] === page)) : d.pages.length === 1 || d.direct ? 0 : MENU;
+    this.page = page ? Math.max(0, d.pages.findIndex((p) => p[0] === page)) : d.pages.length === 1 || d.direct || COCKPIT ? 0 : MENU;
     this.build();
   }
   /** The same, from a button on the screen itself. The focus stays on the screen. */
@@ -136,13 +137,15 @@ export class Panel {
   build(): void {
     const d = this.describe(), home = this.shown === 'home';
     this.page = Math.min(this.page, d.pages.length - 1);
-    const menu = this.page === MENU, leaf = d.pages[this.page], items = menu ? undefined : d.items[this.page], knobs = items?.filter((i) => i.includes('.')) ?? [], deep = !menu && d.pages.length > 1 && leaf![1] !== d.label;
+    const menu = this.page === MENU, leaf = d.pages[this.page], items = menu ? undefined : d.items[this.page], knobs = items?.filter((i) => i.includes('.')) ?? [], deep = !COCKPIT && !menu && d.pages.length > 1 && leaf![1] !== d.label;
     this.refreshers = [];
     this.root.dataset.shown = this.shown; this.root.dataset.page = menu ? 'menu' : leaf![0];
     const content = home ? this.home() : menu ? this.menu(d) : items ? this.knobs(items) : this.tool(leaf![0]);
     this.screen.replaceChildren(h('div', { class: 'plate' }, h('header', { class: 'title' },
-      ...(!home && settingsPage(this.shown) ? [group('heads', key('', () => this.back(), { icon: 'back', id: 'panel-back', tip: 'Back' }), key('', () => this.go('home'), { icon: 'home', id: 'panel-home', tip: 'All settings' }))] : deep ? [group('heads', key('', () => this.back(), { icon: 'back', id: 'panel-back', tip: 'Back' }))] : []),
+      ...(!home && !COCKPIT && settingsPage(this.shown) ? [group('heads', key('', () => this.back(), { icon: 'back', id: 'panel-back', tip: 'Back' }), key('', () => this.go('home'), { icon: 'home', id: 'panel-home', tip: 'All settings' }))] : deep ? [group('heads', key('', () => this.back(), { icon: 'back', id: 'panel-back', tip: 'Back' }))] : []),
       deep ? h('h2', { class: 'deep' }, h('span', {}, d.label), h('b', { class: 'amber' }, leaf![1])) : h('h2', { class: 'display amber' }, d.label),
+      // The cockpit has room to show all pages of a part at once
+      ...(COCKPIT && d.pages.length > 1 ? [group('tabs', ...d.pages.map(([id, label], i) => { const b = key(label, () => this.go(this.shown, id), { tip: label, pressed: i === this.page }); b.classList.add('word'); b.dataset.go = id; return b; }))] : []),
       group('heads end', ...(knobs.length ? [key('', () => this.host.randomizeKnobs(knobs), { icon: 'dice', id: 'panel-dice', tip: 'Random values for this page' })] : []),
         key('', () => this.host.shut(), { icon: 'close', id: 'panel-shut', tip: 'Put the tablet away' }))),
     h('div', { class: items && items.length > 10 ? 'content dense' : 'content' }, ...content)));
