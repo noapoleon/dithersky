@@ -218,7 +218,8 @@ select option { background: #232324; }
 .presets img { display: block; width: 100%; height: auto; aspect-ratio: 1; background: #101011; } .presets .name { flex: 1; display: grid; place-content: center; min-height: 33px; padding: 3px 3px 6px; line-height: 18px; }
 .crt .shot.card { padding: 0; margin: 0; }
 .sets { display: grid; grid-template-columns: 1fr 1fr; gap: 0 9px; } .sets .c { justify-content: flex-start; border: 0; padding-left: 9px; }
-.sets .c:hover { background: var(--faint); } .swatch { display: flex; } .swatch i { width: 9px; height: 15px; }
+.sets .c:hover { background: var(--faint); } .swatch { display: flex; flex: none; width: 45px; } .swatch i { flex: 1; height: 15px; } @media (max-width: 480px) { .sets .c { gap: 6px; padding-inline: 3px; } .swatch { width: 30px; } }
+@media (min-width: 901px) { body:not(.light) .sets { grid-template-columns: repeat(3, auto); gap: 0 3px; } body:not(.light) .sets .c { gap: 6px; padding-inline: 3px; height: 27px; min-height: 0; } body:not(.light) .swatch { width: 30px; } }
 .offer { display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: center; }
 .fn { display: grid; gap: 3px; } .fn label { display: flex; align-items: center; gap: 9px; color: var(--hi); } .fn code { margin-left: auto; font: inherit; color: var(--dim); }
 .fn .led { width: 9px; height: 9px; background: var(--o); } .fn .led.bad { background: #ff6b5e; animation: blink 1s steps(2) infinite; }
